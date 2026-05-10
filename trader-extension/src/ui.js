@@ -5,11 +5,13 @@ import { FREEDOM_ROUTER } from './bsc/config.js';
 import { EVM_CHAINS } from './evm/chains.js';
 import { ROUTER_ABI, ROUTE, ETH_SENTINEL } from './constants.js';
 import { LAMPORTS_PER_SOL } from './sol/constants.js';
+import { quoteBuy as quoteEthBuy, quoteSell as quoteEthSell } from './eth/trading.js';
 
 function isSol() { return state.currentChain === 'sol'; }
+function isEthLike() { return state.currentChain === 'eth' || state.currentChain === 'sepolia'; }
 function nativeSymbol() { return isSol() ? 'SOL' : (EVM_CHAINS[state.currentChain]?.nativeSymbol || ''); }
-function quoteSymbol() { return isSol() ? 'SOL' : activeEvm().quoteToken.symbol; }
-function _isNativeQuote() { return !isSol() && activeEvm().quoteToken.address === ETH_SENTINEL; }
+function quoteSymbol() { return (isSol() || isEthLike()) ? nativeSymbol() : activeEvm().quoteToken.symbol; }
+function _isNativeQuote() { return isEthLike() || (!isSol() && activeEvm().quoteToken.address === ETH_SENTINEL); }
 function isEmbeddedMode() { return document.body.classList.contains('embedded-mode'); }
 function activeConfig() { return isSol() ? state.solConfig : activeEvm().config; }
 function getAmountInputDecimals(mode = state.tradeMode) {
@@ -122,6 +124,10 @@ async function _updatePriceImpl(requestId) {
       await _updateRouterPrice(div, amountPerWallet, walletCount, slip, requestId);
       return;
     }
+    if (!sol && isEthLike() && state.tokenInfo.address && activeEvm().publicClient) {
+      await _updateEthPrice(div, amountPerWallet, walletCount, slip, requestId);
+      return;
+    }
 
     // SOL: local AMM calc using virtualReserves
     const quoteReserve = state.lpInfo.reserveBNB;
@@ -147,6 +153,29 @@ async function _updatePriceImpl(requestId) {
     div.style.display = 'block';
   } catch (e) {
     if (isPriceRequestCurrent(requestId) && div) div.style.display = 'none';
+  }
+}
+
+async function _updateEthPrice(div, amountPerWallet, walletCount, slip, requestId) {
+  const token = state.tokenInfo.address;
+  const dec = state.tokenInfo.decimals;
+  try {
+    if (state.tradeMode === 'buy') {
+      const quote = await withTimeout(quoteEthBuy(state.currentChain, token, amountPerWallet, slip), 10000);
+      if (!isPriceRequestCurrent(requestId)) return;
+      $('estimatedPrice').textContent = `≈ ${formatNum(quote.amountOut, dec)} ${state.tokenInfo.symbol} × ${walletCount}`;
+      $('minOutput').textContent = `≥ ${formatNum(quote.minOut * BigInt(walletCount), dec)} ${state.tokenInfo.symbol}`;
+    } else {
+      const amountIn = parseUnits(amountPerWallet, dec);
+      const quote = await withTimeout(quoteEthSell(state.currentChain, token, amountIn, slip), 10000);
+      if (!isPriceRequestCurrent(requestId)) return;
+      $('estimatedPrice').textContent = `≈ ${formatNum(quote.amountOut, 18)} ${nativeSymbol()} × ${walletCount}`;
+      $('minOutput').textContent = `≥ ${formatNum(quote.minOut * BigInt(walletCount), 18)} ${nativeSymbol()}`;
+    }
+    div.style.display = 'block';
+  } catch (e) {
+    console.warn('[ETH PRICE] quote failed:', e.message);
+    if (isPriceRequestCurrent(requestId)) div.style.display = 'none';
   }
 }
 
@@ -215,7 +244,7 @@ export function setMax() {
     const activeIds = sol ? state.solActiveWalletIds : state.evmActiveWalletIds;
     const useQuoteBal = !sol && !_isNativeQuote();
     const balMap = sol ? state.solWalletBalances : (useQuoteBal ? evm.quoteBalances : evm.walletBalances);
-    const dec = sol ? 9 : evm.quoteToken.decimals;
+    const dec = sol ? 9 : (isEthLike() ? 18 : evm.quoteToken.decimals);
     const reserveStr = sol ? '0.01' : (_isNativeQuote() ? '0.005' : '0');
     let minBal = null;
     for (const id of activeIds) { const bal = balMap.get(id); if (bal !== undefined && (minBal === null || bal < minBal)) minBal = bal; }
@@ -352,8 +381,8 @@ export function applyChainUI() {
   // Quote token selector: EVM only
   const quoteSelect = $('quoteSelect');
   if (quoteSelect) {
-    quoteSelect.style.display = sol ? 'none' : '';
-    if (!sol) {
+    quoteSelect.style.display = (sol || isEthLike()) ? 'none' : '';
+    if (!sol && !isEthLike()) {
       const chainCfg = EVM_CHAINS[state.currentChain];
       quoteSelect.innerHTML = (chainCfg?.quoteTokens || []).map(t =>
         `<option value="${t.symbol}">${t.symbol}</option>`

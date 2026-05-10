@@ -1,9 +1,11 @@
-import { formatUnits } from 'viem';
+import { formatUnits, parseUnits } from 'viem';
 import { ERC20_ABI, ROUTE } from '../constants.js';
+import { EVM_CHAINS } from '../evm/chains.js';
 import { state } from '../state.js';
 import { $, isValidAddress } from '../utils.js';
 import { showStatus, updateHeaderToken, updatePrice } from '../ui.js';
 import { updateBalanceHint } from '../wallet.js';
+import { findBestQuote } from './quote.js';
 
 export async function detectEthToken(addr, chain) {
   if (!addr || !isValidAddress(addr)) {
@@ -33,7 +35,22 @@ export async function detectEthToken(addr, chain) {
     });
 
     state.tokenInfo = { decimals, symbol: symbol || '???', balance: totalBalance, address: addr };
-    state.lpInfo = { hasLP: true, isInternal: false, routeSource: ROUTE.PANCAKE_ONLY };
+
+    const cfg = EVM_CHAINS[chain];
+    try {
+      const probeAmount = parseUnits('0.001', 18);
+      const best = await findBestQuote(chain, cfg.wrapped, addr, probeAmount);
+      state.lpInfo = {
+        hasLP: best.amountOut > 0n,
+        isInternal: false,
+        routeSource: ROUTE.UNISWAP,
+        uniKind: best.kind,
+        uniFee: best.fee
+      };
+    } catch (e) {
+      state.lpInfo = { hasLP: false, isInternal: false, routeSource: ROUTE.NONE };
+      console.warn('[ETH] no liquidity for', addr, e.message);
+    }
 
     $('tokenBalanceDisplay').textContent = parseFloat(formatUnits(totalBalance, decimals)).toFixed(4);
 
@@ -43,7 +60,8 @@ export async function detectEthToken(addr, chain) {
     if (badge && symbolTag) {
       symbolTag.textContent = state.tokenInfo.symbol;
       if (poolTag) {
-        poolTag.textContent = 'Uniswap';
+        const route = state.lpInfo.uniKind ? `Uniswap ${state.lpInfo.uniKind.toUpperCase()}${state.lpInfo.uniFee ? `/${state.lpInfo.uniFee}` : ''}` : '无池子';
+        poolTag.textContent = route;
         poolTag.className = 'tag tag-external';
       }
       badge.classList.add('show');
@@ -52,7 +70,7 @@ export async function detectEthToken(addr, chain) {
 
     const priceTag = $('tokenPriceTag'); if (priceTag) priceTag.style.display = 'none';
     const lpDiv = $('lpInfo'); if (lpDiv) lpDiv.style.display = 'none';
-    showStatus('已检测代币，ETH/Sepolia 交易开发中', 'success');
+    showStatus(state.lpInfo.hasLP ? '已检测代币，可通过 Uniswap 交易' : '已检测代币，未找到 Uniswap 流动性', state.lpInfo.hasLP ? 'success' : 'error');
     updateBalanceHint();
     updatePrice();
   } catch (e) {

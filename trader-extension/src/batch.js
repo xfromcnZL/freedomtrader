@@ -4,13 +4,14 @@ import { $, getTradeAmountDecimals, normalizeAmount } from './utils.js';
 import { showStatus, showToast } from './ui.js';
 import { buy, sell } from './bsc/trading.js';
 import { buy as ethBuy, sell as ethSell } from './eth/trading.js';
+import { EVM_CHAINS } from './evm/chains.js';
 import { solBuy, solSell } from './sol/trader.js';
 import { loadBalances } from './wallet.js';
 import { detectToken } from './token.js';
 
 function isSol() { return state.currentChain === 'sol'; }
 function isEthLike() { return state.currentChain === 'eth' || state.currentChain === 'sepolia'; }
-function quoteSymbol() { return isSol() ? 'SOL' : activeEvm().quoteToken.symbol; }
+function quoteSymbol() { return (isSol() || isEthLike()) ? (isSol() ? 'SOL' : EVM_CHAINS[state.currentChain]?.nativeSymbol || 'ETH') : activeEvm().quoteToken.symbol; }
 function getBuyDecimals() { return getTradeAmountDecimals(state.currentChain, 'buy', state.tokenInfo.decimals); }
 function getSellDecimals() { return getTradeAmountDecimals(state.currentChain, 'sell', state.tokenInfo.decimals); }
 

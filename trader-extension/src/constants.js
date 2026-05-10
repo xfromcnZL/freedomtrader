@@ -11,6 +11,7 @@ export const ROUTE = {
   FLAP_BONDING_SELL: 5,  // ERC20 quote + nativeSwap disabled: sell via Portal, buy via PancakeSwap
   FLAP_DEX: 6,
   PANCAKE_ONLY: 7,
+  UNISWAP: 8,
 };
 
 export const HELPER3_ABI = [

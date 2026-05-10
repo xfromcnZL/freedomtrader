@@ -10,6 +10,7 @@ import { setupEvents, updateSlippageBtn, renderAllQuickButtons, showToast, apply
 import { detectToken } from './token.js';
 import { setConnection, stopBlockhashPrefetch } from './sol/connection.js';
 import { loadApprovedTokens } from './bsc/trading.js';
+import { loadEthApprovedTokens } from './eth/trading.js';
 
 function applyWindowMode() {
   const params = new URLSearchParams(window.location.search);
@@ -343,7 +344,7 @@ async function initAfterUnlock() {
   initBsc(config);
   initEth(config);
   initSepolia(config);
-  await Promise.all([initEvmWalletClients(), loadApprovedTokens()]);
+  await Promise.all([initEvmWalletClients(), loadApprovedTokens(), loadEthApprovedTokens()]);
   if (state.currentChain === 'sol') await initSol(config);
   else await initSolWalletsOnly(config);
 

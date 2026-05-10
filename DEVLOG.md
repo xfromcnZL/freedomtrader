@@ -4,6 +4,34 @@ Chronological record of development sessions, decisions, and changes.
 
 ---
 
+## 2026-05-10 — trader-extension ETH/Sepolia Universal Router 交易接入
+
+**Scope:** feature
+
+**Changes:**
+- 新增 `trader-extension/src/eth/abi.js`，集中放 Universal Router、Permit2、Uniswap V3 Quoter/V3 Factory/V2 Router ABI。
+- 新增 `trader-extension/src/eth/quote.js`，并行探测 Uniswap V3 100/500/3000/10000 fee tier 和 V2 `getAmountsOut`，选择最高 `amountOut` 路径。
+- 新增 `trader-extension/src/eth/encode.js`，手写 Universal Router command bytes 与 V2/V3 swap、WRAP_ETH、UNWRAP_WETH、SWEEP inputs 编码。
+- 替换 `trader-extension/src/eth/trading.js` stub，实现 ETH/Sepolia native ETH→ERC20 买入、ERC20→ETH 卖出、报价 API、ERC20→Permit2 与 Permit2→Universal Router 双重链上授权和授权缓存持久化。
+- `trader-extension/src/eth/token.js` 检测代币时用真实 Uniswap quote 探测 LP，记录 V2/V3 路由类型和 V3 fee tier。
+- `trader-extension/src/ui.js` 为 ETH/Sepolia 增加实时 Uniswap 报价显示，并将本批 ETH/Sepolia 交易 UI 固定为 native ETH quote。
+- `trader-extension/src/trader.js` 启动时加载 ETH/Sepolia 授权缓存；`constants.js` 增加 `ROUTE.UNISWAP`。
+
+**Decisions & rationale:**
+- 本批只覆盖 native ETH 买入和卖出到 ETH；不启用 scaffold 中的 USDC/USDT quote-token 交易路径，避免误导到尚未实现的 ERC20→ERC20 授权和 routing。
+- 买入显式使用 `WRAP_ETH -> V2/V3_SWAP_EXACT_IN`，卖出使用 `V2/V3_SWAP_EXACT_IN -> UNWRAP_WETH`，避免依赖隐式 `msg.value` 行为。
+- Permit2 只使用 on-chain approve，不接 EIP-712 off-chain 签名，符合本批约束。
+- BSC trading 文件未改动，BSC 行为保持原路径。
+
+**Verification:**
+- `cd trader-extension && npm run build` 通过，输出 `✓ Done! Load dist/ in Chrome.`
+
+**Known issues / tech debt:**
+- 未做 V4、未接 ETH/Sepolia ERC20 quote token 买卖、未新增测试脚本，按本批要求留到后续批次。
+
+**Next steps:**
+- 用 Sepolia 有流动性的 ERC20 做真实小额 smoke test，覆盖买入、首次卖出授权、二次卖出缓存命中。
+
 ## 2026-05-10 — trader-extension ETH + Sepolia 链选择接入
 
 **Scope:** feature scaffold
