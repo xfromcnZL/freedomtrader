@@ -1,12 +1,12 @@
 import { formatUnits } from 'viem';
-import { state } from './state.js';
-import { $, isValidSolAddress, formatNum, escapeHtml } from './utils.js';
-import { showStatus, updateHeaderToken } from './ui.js';
-import { updateBalanceHint } from './wallet.js';
-import { updatePrice } from './ui.js';
-import { LAMPORTS_PER_SOL, FALLBACK_SOL_RPCS } from './sol/constants.js';
-import { setConnection, getWssUrl } from './sol/connection.js';
-import { withTimeout } from './utils.js';
+import { state } from '../state.js';
+import { $, isValidSolAddress, formatNum, escapeHtml } from '../utils.js';
+import { showStatus, updateHeaderToken } from '../ui.js';
+import { updateBalanceHint } from '../wallet.js';
+import { updatePrice } from '../ui.js';
+import { LAMPORTS_PER_SOL, FALLBACK_SOL_RPCS } from './constants.js';
+import { setConnection, getWssUrl } from './connection.js';
+import { withTimeout } from '../utils.js';
 
 function isRpcError(msg) {
   return msg.includes('403') || msg.includes('410') ||
@@ -14,9 +14,9 @@ function isRpcError(msg) {
 }
 
 async function detectWithFallback(addr) {
-  const { detectToken: solDetect } = await import('./sol/trading.js');
-  const { getTokenBalance } = await import('./sol/accounts.js');
-  const { getConnection } = await import('./sol/connection.js');
+  const { detectToken: solDetect } = await import('./trading.js');
+  const { getTokenBalance } = await import('./accounts.js');
+  const { getConnection } = await import('./connection.js');
 
   const userConn = getConnection();
 
@@ -75,7 +75,7 @@ export async function detectSolToken(addr) {
       .map(id => ({ id, pk: state.solAddresses.get(id) }))
       .filter(e => e.pk);
 
-    const { getTokenMetadata } = await import('./sol/accounts.js');
+    const { getTokenMetadata } = await import('./accounts.js');
     const [tokenBals, meta] = await Promise.all([
       Promise.all(activeWallets.map(e =>
         getTokenBalance(e.pk, result.mint, result.tokenProgram).catch(() => 0n)
@@ -103,7 +103,7 @@ export async function detectSolToken(addr) {
       displayToken = result.realTokenReserves;
     } else if (result.type === 'pumpswap' && result.pool) {
       try {
-        const { getPoolReserves } = await import('./sol/accounts.js');
+        const { getPoolReserves } = await import('./accounts.js');
         const reserves = await getPoolReserves(result.pool);
         virtualSOL = reserves.quoteReserve;
         virtualToken = reserves.baseReserve;

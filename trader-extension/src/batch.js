@@ -2,8 +2,8 @@ import { formatUnits, parseUnits } from 'viem';
 import { state } from './state.js';
 import { $, getTradeAmountDecimals, normalizeAmount } from './utils.js';
 import { showStatus, showToast } from './ui.js';
-import { buy, sell } from './trading.js';
-import { solBuy, solSell } from './sol-trading.js';
+import { buy, sell } from './bsc/trading.js';
+import { solBuy, solSell } from './sol/trader.js';
 import { loadBalances } from './wallet.js';
 import { detectToken } from './token.js';
 

@@ -4,6 +4,46 @@ Chronological record of development sessions, decisions, and changes.
 
 ---
 
+## 2026-05-10 — trader-extension 链路目录重构
+
+**Scope:** refactor
+
+**Changes:**
+- 使用 `git mv` 将 BSC 入口实现移动到 `trader-extension/src/bsc/`：`wallet.js`、`token.js`、`trading.js`
+- 使用 `git mv` 将 SOL 平铺入口实现移动到 `trader-extension/src/sol/`：`wallet.js`、`token.js`、`trader.js`
+- 新增 `trader-extension/src/bsc/config.js`，从通用 `constants.js` 拆出 BSC RPC、路由地址、quote token 配置
+- 更新 dispatcher、batch、ui、trader 以及移动后文件内部的 import 路径
+
+**Files touched:**
+- `trader-extension/src/bsc/config.js`
+- `trader-extension/src/bsc/wallet.js`
+- `trader-extension/src/bsc/token.js`
+- `trader-extension/src/bsc/trading.js`
+- `trader-extension/src/sol/wallet.js`
+- `trader-extension/src/sol/token.js`
+- `trader-extension/src/sol/trader.js`
+- `trader-extension/src/constants.js`
+- `trader-extension/src/wallet.js`
+- `trader-extension/src/token.js`
+- `trader-extension/src/batch.js`
+- `trader-extension/src/ui.js`
+- `trader-extension/src/trader.js`
+- `DEVLOG.md`
+
+**Decisions & rationale:**
+- 保持行为不变，只调整目录边界和 import 来源
+- 保留 `src/sol/` 已有核心交易、账户、连接、PDA、常量文件原样，仅修正新搬入 SOL 文件对同目录模块的引用
+- `constants.js` 只保留跨链/通用 ABI 与枚举；BSC 地址和 quote token 列表集中在 `bsc/config.js`
+
+**Verification:**
+- `cd trader-extension && npm run build` 通过，输出 `✓ Done! Load dist/ in Chrome.`
+
+**Known issues / tech debt:**
+- 工作区进入本次会话前已有 `trader-extension/package-lock.json` 未提交修改，本次未处理
+
+**Next steps:**
+- 无
+
 ## 2026-03-13 — FlashBlock Solana 加速链路接入评估
 
 **Scope:** docs

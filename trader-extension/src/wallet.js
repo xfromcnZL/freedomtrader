@@ -1,10 +1,10 @@
 import { state } from './state.js';
 import { $, withTimeout } from './utils.js';
-import { loadBscBalances, renderBscWalletSelector } from './wallet-bsc.js';
-import { loadSolBalances, renderSolWalletSelector } from './wallet-sol.js';
+import { loadBscBalances, renderBscWalletSelector } from './bsc/wallet.js';
+import { loadSolBalances, renderSolWalletSelector } from './sol/wallet.js';
 
-export { createClient, initWalletClients } from './wallet-bsc.js';
-export { initSolWalletKeypairs } from './wallet-sol.js';
+export { createClient, initWalletClients } from './bsc/wallet.js';
+export { initSolWalletKeypairs } from './sol/wallet.js';
 
 let _loadBalancesPromise = null;
 let _loadBalancesContextKey = '';

@@ -1,7 +1,8 @@
 import { formatUnits, parseUnits } from 'viem';
 import { state } from './state.js';
 import { $, formatNum, getTradeAmountDecimals, normalizeAmount, sanitizeAmountInput, withTimeout } from './utils.js';
-import { FREEDOM_ROUTER, ROUTER_ABI, ROUTE, ETH_SENTINEL, QUOTE_TOKENS } from './constants.js';
+import { FREEDOM_ROUTER, QUOTE_TOKENS } from './bsc/config.js';
+import { ROUTER_ABI, ROUTE, ETH_SENTINEL } from './constants.js';
 import { LAMPORTS_PER_SOL } from './sol/constants.js';
 
 function isSol() { return state.currentChain === 'sol'; }

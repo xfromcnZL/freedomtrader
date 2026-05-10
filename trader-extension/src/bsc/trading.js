@@ -1,8 +1,9 @@
 import { parseUnits } from 'viem';
-import { FREEDOM_ROUTER, ROUTER_ABI, ERC20_ABI, HELPER3_ABI, TOKEN_MANAGER_V2, HELPER3, ZERO_ADDR, DEFAULT_TIP_RATE, ROUTE, ETH_SENTINEL } from './constants.js';
-import { bscWriteContract } from './crypto.js';
-import { state } from './state.js';
-import { $, getTradeAmountDecimals, normalizeAmount } from './utils.js';
+import { FREEDOM_ROUTER, TOKEN_MANAGER_V2, HELPER3 } from './config.js';
+import { ROUTER_ABI, ERC20_ABI, HELPER3_ABI, ZERO_ADDR, DEFAULT_TIP_RATE, ROUTE, ETH_SENTINEL } from '../constants.js';
+import { bscWriteContract } from '../crypto.js';
+import { state } from '../state.js';
+import { $, getTradeAmountDecimals, normalizeAmount } from '../utils.js';
 
 function _quoteAddr() { return state.quoteToken.address; }
 function _isNativeQuote() { return _quoteAddr() === ETH_SENTINEL; }

@@ -1,9 +1,10 @@
 import { createPublicClient, http, fallback, formatUnits } from 'viem';
 import { bsc } from 'viem/chains';
-import { initWallets } from './crypto.js';
-import { DEFAULT_RPC, BSC_RPCS, ETH_SENTINEL, ERC20_ABI } from './constants.js';
-import { state } from './state.js';
-import { $, escapeHtml } from './utils.js';
+import { initWallets } from '../crypto.js';
+import { DEFAULT_RPC, BSC_RPCS } from './config.js';
+import { ETH_SENTINEL, ERC20_ABI } from '../constants.js';
+import { state } from '../state.js';
+import { $, escapeHtml } from '../utils.js';
 
 export function createClient(rpcUrl) {
   const url = (rpcUrl || '').trim() || DEFAULT_RPC;

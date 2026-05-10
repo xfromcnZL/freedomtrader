@@ -1,8 +1,8 @@
 import { PublicKey } from '@solana/web3.js';
-import { initWallets } from './crypto.js';
-import { getConnection } from './sol/connection.js';
-import { state } from './state.js';
-import { $, escapeHtml } from './utils.js';
+import { initWallets } from '../crypto.js';
+import { getConnection } from './connection.js';
+import { state } from '../state.js';
+import { $, escapeHtml } from '../utils.js';
 
 export async function initSolWalletKeypairs() {
   state.solAddresses.clear();

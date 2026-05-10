@@ -8,7 +8,7 @@ import { createClient, initWalletClients, initSolWalletKeypairs, renderWalletSel
 import { setupEvents, updateSlippageBtn, renderAllQuickButtons, showToast, applyChainUI, switchQuoteToken } from './ui.js';
 import { detectToken } from './token.js';
 import { setConnection, stopBlockhashPrefetch } from './sol/connection.js';
-import { loadApprovedTokens } from './trading.js';
+import { loadApprovedTokens } from './bsc/trading.js';
 
 function applyWindowMode() {
   const params = new URLSearchParams(window.location.search);

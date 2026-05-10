@@ -1,6 +1,6 @@
-import { state } from './state.js';
-import { getConnection } from './sol/connection.js';
-import { detectToken, buy, sell } from './sol/trading.js';
+import { state } from '../state.js';
+import { getConnection } from './connection.js';
+import { detectToken, buy, sell } from './trading.js';
 
 function ensureConnection() {
   const conn = getConnection();

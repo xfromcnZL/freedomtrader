@@ -1,10 +1,11 @@
 import { formatUnits, parseUnits } from 'viem';
-import { FREEDOM_ROUTER, ROUTER_ABI, ERC20_ABI, ROUTE, ETH_SENTINEL } from './constants.js';
-import { state } from './state.js';
-import { $, isValidAddress, formatNum, escapeHtml } from './utils.js';
-import { showStatus, updateHeaderToken } from './ui.js';
-import { updateBalanceHint } from './wallet.js';
-import { updatePrice } from './ui.js';
+import { FREEDOM_ROUTER } from './config.js';
+import { ROUTER_ABI, ERC20_ABI, ROUTE, ETH_SENTINEL } from '../constants.js';
+import { state } from '../state.js';
+import { $, isValidAddress, formatNum, escapeHtml } from '../utils.js';
+import { showStatus, updateHeaderToken } from '../ui.js';
+import { updateBalanceHint } from '../wallet.js';
+import { updatePrice } from '../ui.js';
 
 export async function detectBscToken(addr) {
   if (!addr || !isValidAddress(addr)) {
