@@ -1,4 +1,7 @@
-function makeEvmSlice() {
+import { EVM_CHAINS } from './evm/chains.js';
+
+function makeEvmSlice(chainCfg) {
+  const firstQuote = chainCfg ? chainCfg.quoteTokens[0] : { symbol: 'BNB', address: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE', decimals: 18 };
   return {
     config: {},
     publicClient: null,
@@ -6,9 +9,16 @@ function makeEvmSlice() {
     walletClients: new Map(),
     walletBalances: new Map(),
     approvedTokens: new Set(),
-    quoteToken: { symbol: 'BNB', address: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE', decimals: 18 },
+    quoteToken: { ...firstQuote },
     quoteBalances: new Map(),
   };
+}
+
+const evmSlices = {};
+const drafts = { sol: { buy: '', sell: '' } };
+for (const k of Object.keys(EVM_CHAINS)) {
+  evmSlices[k] = makeEvmSlice(EVM_CHAINS[k]);
+  drafts[k] = { buy: '', sell: '' };
 }
 
 export const state = {
@@ -16,18 +26,15 @@ export const state = {
   currentChain: 'bsc',
   embeddedMode: false,
   pendingEmbedTarget: null,
-  amountDrafts: {
-    bsc: { buy: '', sell: '' },
-    sol: { buy: '', sell: '' },
-  },
+  amountDrafts: drafts,
 
   // shared — current chain's token/LP info (written by token-bsc or token-sol)
   tokenInfo: { decimals: 18, symbol: '', balance: 0n },
   lpInfo: { hasLP: false, isInternal: false, routeSource: 0 },
   tokenBalances: new Map(),
 
-  // EVM multi-chain state. This batch registers BSC only.
-  evm: { bsc: makeEvmSlice() },
+  // EVM multi-chain state.
+  evm: evmSlices,
   evmWallets: [],
   evmActiveWalletIds: [],
 

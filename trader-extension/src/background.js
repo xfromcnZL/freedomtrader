@@ -3,13 +3,11 @@
 
 import { createPublicClient, createWalletClient, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { bsc } from 'viem/chains';
 import { Keypair, Transaction, Connection } from '@solana/web3.js';
 import bs58 from 'bs58';
+import { EVM_CHAINS } from './evm/chains.js';
 
-const DEFAULT_RPC = 'https://bsc-dataseed.bnbchain.org';
-const EVM_VIEM_CHAINS = { bsc };
-const EVM_DEFAULT_RPCS = { bsc: DEFAULT_RPC };
+const DEFAULT_RPC = EVM_CHAINS.bsc.defaultRpc;
 const JITO_BLOCK_ENGINES = [
   'https://mainnet.block-engine.jito.wtf',
   'https://amsterdam.mainnet.block-engine.jito.wtf',
@@ -33,9 +31,13 @@ let unlockTime = 0;
 let cachedPassword = null; // survives via session storage for SW restart
 
 // Wallet state — private keys never leave this scope
-const evmClients = { bsc: new Map() };   // chain -> walletId -> { client, account }
+const evmClients = {};   // chain -> walletId -> { client, account }
 const solKeypairs = new Map();  // walletId -> Keypair
-const evmPublicClients = { bsc: null };
+const evmPublicClients = {};
+for (const k of Object.keys(EVM_CHAINS)) {
+  evmClients[k] = new Map();
+  evmPublicClients[k] = null;
+}
 let solConnection = null;
 let floatingWindowId = null;
 
@@ -142,11 +144,12 @@ function deserializeArg(v) {
 // ==================== Wallet initialization ====================
 
 async function buildEvmClients(chain, wallets, rpcUrl) {
-  const viemChain = EVM_VIEM_CHAINS[chain];
-  if (!viemChain) return {};
+  const chainCfg = EVM_CHAINS[chain];
+  if (!chainCfg) return {};
+  const viemChain = chainCfg.viemChain;
   if (!evmClients[chain]) evmClients[chain] = new Map();
   evmClients[chain].clear();
-  const url = (rpcUrl || '').trim() || EVM_DEFAULT_RPCS[chain] || DEFAULT_RPC;
+  const url = (rpcUrl || '').trim() || chainCfg.defaultRpc || DEFAULT_RPC;
   evmPublicClients[chain] = createPublicClient({ chain: viemChain, transport: http(url) });
 
   const result = {};
@@ -262,7 +265,7 @@ const handlers = {
     const stored = await chrome.storage.local.get(['evmWallets', 'wallets', 'solWallets']);
     const evmWallets = stored.evmWallets || stored.wallets || [];
     const evm = {};
-    for (const chain of Object.keys(EVM_VIEM_CHAINS)) {
+    for (const chain of Object.keys(EVM_CHAINS)) {
       evm[chain] = await buildEvmClients(chain, evmWallets, urls[chain]);
     }
     const solAddrs = await buildSolKeypairs(stored.solWallets || []);
@@ -275,8 +278,12 @@ const handlers = {
     const clients = evmClients[chain] || new Map();
     let wc = clients.get(walletId);
     if (!wc) {
-      const cfg = await chrome.storage.local.get(['rpcUrl']);
-      const rpcUrls = { bsc: cfg.rpcUrl || DEFAULT_RPC };
+      const rpcKeys = Object.values(EVM_CHAINS).map(c => c.rpcStorageKey);
+      const cfg = await chrome.storage.local.get(rpcKeys);
+      const rpcUrls = {};
+      for (const [key, chainCfg] of Object.entries(EVM_CHAINS)) {
+        rpcUrls[key] = cfg[chainCfg.rpcStorageKey] || chainCfg.defaultRpc;
+      }
       await handlers.initWallets({ rpcUrls });
       wc = evmClients[chain]?.get(walletId);
     }
@@ -305,8 +312,13 @@ const handlers = {
     if (!(await checkExpiry())) return { error: '已锁定，请重新解锁' };
     let kp = solKeypairs.get(walletId);
     if (!kp) {
-      const cfg = await chrome.storage.local.get(['rpcUrl']);
-      await handlers.initWallets({ rpcUrls: { bsc: cfg.rpcUrl || DEFAULT_RPC } });
+      const rpcKeys = Object.values(EVM_CHAINS).map(c => c.rpcStorageKey);
+      const cfg = await chrome.storage.local.get(rpcKeys);
+      const rpcUrls = {};
+      for (const [key, chainCfg] of Object.entries(EVM_CHAINS)) {
+        rpcUrls[key] = cfg[chainCfg.rpcStorageKey] || chainCfg.defaultRpc;
+      }
+      await handlers.initWallets({ rpcUrls });
       kp = solKeypairs.get(walletId);
     }
     if (!kp) return { error: 'SOL 钱包未初始化: ' + walletId };

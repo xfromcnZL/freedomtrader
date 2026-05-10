@@ -4,6 +4,32 @@ Chronological record of development sessions, decisions, and changes.
 
 ---
 
+## 2026-05-10 — trader-extension ETH + Sepolia 链选择接入
+
+**Scope:** feature scaffold
+
+**Changes:**
+- 新增 `trader-extension/src/eth/config.js`，登记 ETH 主网和 Sepolia RPC、Universal Router、Permit2、Uniswap V2/V3、WETH/USDC/USDT 与 quote token 配置。
+- 扩展 `trader-extension/src/evm/chains.js` 为 BSC / ETH / Sepolia 三条 EVM 链注册表，并将 `state.evm`、`amountDrafts`、background 钱包客户端初始化改为按 `EVM_CHAINS` 动态创建。
+- 新增通用 `trader-extension/src/evm/wallet.js`，BSC wallet 文件保留兼容导出；钱包选择器和余额加载按当前 EVM 链读取 native symbol 与 quote token。
+- Trader UI 增加 ETH、Sepolia 链切换按钮；settings 增加 ETH / Sepolia RPC 输入和保存；manifest 升级到 `2.2.0` 并补 ETH RPC / etherscan host permissions。
+- 新增 `trader-extension/src/eth/token.js` ERC20 元数据和余额检测 stub，以及 `trader-extension/src/eth/trading.js` 交易开发中 stub；token/trading/batch dispatcher 已按链分发。
+- 调整 `ui.js` 和 `batch.js` 的 EVM native/quote 文案来源，避免非 BSC 链沿用 BNB 运行时显示。
+
+**Decisions & rationale:**
+- 本批只接入链配置、钱包/余额/代币检测和 UI 切换，不实现 Uniswap V3/V4 quote、Universal Router calldata 或 Permit2 签名。
+- ETH/Sepolia 代币检测将 `lpInfo.hasLP` 置为 true 作为占位，交易入口明确抛出“开发中”，避免误调 BSC FreedomRouter。
+- 保留 BSC 存储键和 BSC 专属行为不变；ETH / Sepolia 使用 `eth*`、`sepolia*` 前缀存储链上 UI 配置。
+
+**Verification:**
+- `cd trader-extension && npm run build` 通过，输出 `✓ Done! Load dist/ in Chrome.`
+
+**Known issues / tech debt:**
+- ETH/Sepolia 交易和报价仍为下一批工作：未接 Universal Router、未做 Permit2 授权/签名、未生成 calldata。
+
+**Next steps:**
+- 下一批实现 ETH/Sepolia Uniswap quote 与 Universal Router 交易路径。
+
 ## 2026-05-10 — trader-extension 链路目录重构
 
 **Scope:** refactor

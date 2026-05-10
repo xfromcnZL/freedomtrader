@@ -55,7 +55,8 @@ async function loadConfig() {
   await initPasswordUI();
 
   const config = await chrome.storage.local.get([
-    'evmWallets', 'wallets', 'rpcUrl', 'evmActiveWalletIds', 'activeWalletIds', 'tipRate',
+    'evmWallets', 'wallets', 'rpcUrl', 'ethRpcUrl', 'sepoliaRpcUrl',
+    'evmActiveWalletIds', 'activeWalletIds', 'tipRate',
     'solWallets', 'solRpcUrl', 'solWssUrl', 'solActiveWalletIds',
     'overlayEnabled', 'overlayDomains', 'overlaySize',
   ]);
@@ -66,6 +67,8 @@ async function loadConfig() {
   const solActiveIds = config.solActiveWalletIds || [];
 
   $('rpcUrl').value = config.rpcUrl ?? '';
+  $('ethRpcUrl').value = config.ethRpcUrl ?? '';
+  $('sepoliaRpcUrl').value = config.sepoliaRpcUrl ?? '';
   $('solRpcUrl').value = config.solRpcUrl ?? '';
   $('solWssUrl').value = config.solWssUrl ?? '';
   $('tipRate').value = config.tipRate != null && config.tipRate !== '' ? config.tipRate : '';
@@ -396,11 +399,21 @@ function updateAddressPreview(privateKey) {
 // 保存RPC
 async function saveRpc() {
   const rpcUrl = $('rpcUrl').value.trim();
+  const ethRpcUrl = $('ethRpcUrl').value.trim();
+  const sepoliaRpcUrl = $('sepoliaRpcUrl').value.trim();
   if (rpcUrl && !/^https?:\/\/.+/.test(rpcUrl)) {
     showToast('RPC URL 格式错误，需以 http:// 或 https:// 开头', 'error');
     return;
   }
-  await chrome.storage.local.set({ rpcUrl });
+  if (ethRpcUrl && !/^https?:\/\/.+/.test(ethRpcUrl)) {
+    showToast('ETH RPC URL 格式错误，需以 http:// 或 https:// 开头', 'error');
+    return;
+  }
+  if (sepoliaRpcUrl && !/^https?:\/\/.+/.test(sepoliaRpcUrl)) {
+    showToast('Sepolia RPC URL 格式错误，需以 http:// 或 https:// 开头', 'error');
+    return;
+  }
+  await chrome.storage.local.set({ rpcUrl, ethRpcUrl, sepoliaRpcUrl });
   showToast('RPC已保存', 'success');
 }
 

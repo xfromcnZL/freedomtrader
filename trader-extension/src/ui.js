@@ -1,14 +1,15 @@
 import { formatUnits, parseUnits } from 'viem';
 import { activeEvm, state } from './state.js';
 import { $, formatNum, getTradeAmountDecimals, normalizeAmount, sanitizeAmountInput, withTimeout } from './utils.js';
-import { FREEDOM_ROUTER, QUOTE_TOKENS } from './bsc/config.js';
+import { FREEDOM_ROUTER } from './bsc/config.js';
+import { EVM_CHAINS } from './evm/chains.js';
 import { ROUTER_ABI, ROUTE, ETH_SENTINEL } from './constants.js';
 import { LAMPORTS_PER_SOL } from './sol/constants.js';
 
 function isSol() { return state.currentChain === 'sol'; }
-function nativeSymbol() { return isSol() ? 'SOL' : 'BNB'; }
+function nativeSymbol() { return isSol() ? 'SOL' : (EVM_CHAINS[state.currentChain]?.nativeSymbol || ''); }
 function quoteSymbol() { return isSol() ? 'SOL' : activeEvm().quoteToken.symbol; }
-function _isNativeQuote() { return activeEvm().quoteToken.address === ETH_SENTINEL; }
+function _isNativeQuote() { return !isSol() && activeEvm().quoteToken.address === ETH_SENTINEL; }
 function isEmbeddedMode() { return document.body.classList.contains('embedded-mode'); }
 function activeConfig() { return isSol() ? state.solConfig : activeEvm().config; }
 function getAmountInputDecimals(mode = state.tradeMode) {
@@ -117,7 +118,7 @@ async function _updatePriceImpl(requestId) {
   const ns = nativeSymbol();
 
   try {
-    if (!sol && state.tokenInfo.address && activeEvm().publicClient) {
+    if (!sol && state.currentChain === 'bsc' && state.tokenInfo.address && activeEvm().publicClient) {
       await _updateRouterPrice(div, amountPerWallet, walletCount, slip, requestId);
       return;
     }
@@ -167,11 +168,11 @@ async function _updateRouterPrice(div, amountPerWallet, walletCount, slip, reque
       $('estimatedPrice').textContent = `≈ ${formatNum(est, dec)} ${state.tokenInfo.symbol} × ${walletCount}`;
       $('minOutput').textContent = `≥ ${formatNum(min * BigInt(walletCount), dec)} ${state.tokenInfo.symbol}`;
     } else {
-      // Internal tokens always sell to BNB regardless of quote selection
+      // Internal tokens always sell to the BSC native asset regardless of quote selection.
       const isFourInt = state.lpInfo.routeSource === ROUTE.FOUR_INTERNAL_BNB || state.lpInfo.routeSource === ROUTE.FOUR_INTERNAL_ERC20;
       const sellQ = isFourInt ? ETH_SENTINEL : qAddr;
       const sellDec = isFourInt ? 18 : qDec;
-      const sellQs = isFourInt ? 'BNB' : qs;
+      const sellQs = isFourInt ? EVM_CHAINS.bsc.nativeSymbol : qs;
       const amt = parseUnits(amountPerWallet, dec);
       const est = await withTimeout(evm.publicClient.readContract({
         address: FREEDOM_ROUTER, abi: ROUTER_ABI, functionName: 'quote', args: [token, amt, sellQ]
@@ -328,10 +329,10 @@ export function applyChainUI() {
   const ns = nativeSymbol();
 
   // Chain buttons
-  const bscBtn = $('chainBsc');
-  const solBtn = $('chainSol');
-  if (bscBtn) bscBtn.classList.toggle('active', !sol);
-  if (solBtn) solBtn.classList.toggle('active', sol);
+  ['bsc', 'eth', 'sepolia', 'sol'].forEach(chain => {
+    const btn = $(`chain${chain[0].toUpperCase()}${chain.slice(1)}`);
+    if (btn) btn.classList.toggle('active', state.currentChain === chain);
+  });
 
   // Balance label
   const balLabel = document.querySelector('.bal-label');
@@ -348,9 +349,18 @@ export function applyChainUI() {
     if (jitoCol) jitoCol.style.display = 'none';
   }
 
-  // Quote token selector: BSC only
+  // Quote token selector: EVM only
   const quoteSelect = $('quoteSelect');
-  if (quoteSelect) quoteSelect.style.display = sol ? 'none' : '';
+  if (quoteSelect) {
+    quoteSelect.style.display = sol ? 'none' : '';
+    if (!sol) {
+      const chainCfg = EVM_CHAINS[state.currentChain];
+      quoteSelect.innerHTML = (chainCfg?.quoteTokens || []).map(t =>
+        `<option value="${t.symbol}">${t.symbol}</option>`
+      ).join('');
+      quoteSelect.value = activeEvm().quoteToken.symbol;
+    }
+  }
 
   // Address placeholder
   const tokenInput = $('tokenAddress');
@@ -362,9 +372,9 @@ export function applyChainUI() {
   // V4 tab: BSC only
   const v4Tab = $('pageTabV4');
   if (v4Tab) {
-    v4Tab.style.display = sol ? 'none' : '';
-    // If on SOL and V4 tab active, switch back to trade
-    if (sol && v4Tab.classList.contains('active')) {
+    const showV4 = state.currentChain === 'bsc';
+    v4Tab.style.display = showV4 ? '' : 'none';
+    if (!showV4 && v4Tab.classList.contains('active')) {
       v4Tab.classList.remove('active');
       $('tabV4')?.classList.remove('active');
       $('pageTabTrade')?.classList.add('active');
@@ -374,12 +384,13 @@ export function applyChainUI() {
 }
 
 export function switchQuoteToken(symbol) {
-  const qt = QUOTE_TOKENS.find(t => t.symbol === symbol);
+  const qt = EVM_CHAINS[state.currentChain]?.quoteTokens.find(t => t.symbol === symbol);
   if (!qt) return;
   const evm = activeEvm();
   if (!evm) return;
   evm.quoteToken = { ...qt };
-  chrome.storage.local.set({ quoteToken: symbol });
+  const key = evm.config._keys?.quoteToken || 'quoteToken';
+  chrome.storage.local.set({ [key]: symbol });
   switchMode(state.tradeMode);
   import('./wallet.js').then(m => m.loadBalances());
 }

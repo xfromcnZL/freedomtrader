@@ -3,6 +3,7 @@ import { isEncrypted } from './crypto.js';
 import { activeEvm, state } from './state.js';
 import { $ } from './utils.js';
 import { LAMPORTS_PER_SOL } from './sol/constants.js';
+import { EVM_CHAINS, isEvm } from './evm/chains.js';
 import { checkAndShowLock, setupLockEvents } from './lock.js';
 import { createEvmClient, initEvmWalletClients, initSolWalletKeypairs, renderWalletSelector, loadBalances } from './wallet.js';
 import { setupEvents, updateSlippageBtn, renderAllQuickButtons, showToast, applyChainUI, switchQuoteToken } from './ui.js';
@@ -34,7 +35,8 @@ function applyWindowMode() {
 function readEmbedTargetFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const address = (params.get('address') || '').trim();
-  const chain = params.get('chain') === 'sol' ? 'sol' : 'bsc';
+  const rawChain = params.get('chain');
+  const chain = rawChain === 'sol' || isEvm(rawChain) ? rawChain : 'bsc';
   return address ? { address, chain } : null;
 }
 
@@ -74,13 +76,25 @@ const BSC_STATE_CONFIG_KEYS = [
   'quoteToken',
 ];
 
+const ETH_CONFIG_KEYS = [
+  'ethRpcUrl', 'ethSlippage', 'ethGasPrice', 'ethBuyAmount',
+  'ethCustomQuickBuy', 'ethCustomSlipValues', 'ethCustomBuyAmounts',
+  'ethCustomSellPcts', 'ethQuoteToken',
+];
+
+const SEPOLIA_CONFIG_KEYS = [
+  'sepoliaRpcUrl', 'sepoliaSlippage', 'sepoliaGasPrice', 'sepoliaBuyAmount',
+  'sepoliaCustomQuickBuy', 'sepoliaCustomSlipValues', 'sepoliaCustomBuyAmounts',
+  'sepoliaCustomSellPcts', 'sepoliaQuoteToken',
+];
+
 const SOL_CONFIG_KEYS = [
   'solWallets', 'solActiveWalletIds', 'solRpcUrl', 'solWssUrl', 'solSlippage',
   'solPriorityFee', 'solJitoTip', 'solBuyAmount', 'solCustomQuickBuy', 'solCustomSlipValues',
   'solCustomBuyAmounts', 'solCustomSellPcts'
 ];
 
-const ALL_CONFIG_KEYS = [...BSC_CONFIG_KEYS, ...SOL_CONFIG_KEYS, 'currentChain'];
+const ALL_CONFIG_KEYS = [...BSC_CONFIG_KEYS, ...ETH_CONFIG_KEYS, ...SEPOLIA_CONFIG_KEYS, ...SOL_CONFIG_KEYS, 'currentChain', 'privateKey'];
 
 function pickBscConfig(config) {
   const picked = {};
@@ -90,10 +104,50 @@ function pickBscConfig(config) {
   return picked;
 }
 
+function pickPrefixedEvmConfig(config, prefix) {
+  const cap = prefix[0].toUpperCase() + prefix.slice(1);
+  return {
+    rpcUrl: config[`${prefix}RpcUrl`] || '',
+    slippage: config[`${prefix}Slippage`],
+    gasPrice: config[`${prefix}GasPrice`],
+    buyAmount: config[`${prefix}BuyAmount`] || '',
+    customQuickBuy: config[`${prefix}CustomQuickBuy`],
+    customSlipValues: config[`${prefix}CustomSlipValues`],
+    customBuyAmounts: config[`${prefix}CustomBuyAmounts`],
+    customSellPcts: config[`${prefix}CustomSellPcts`],
+    quoteToken: config[`${prefix}QuoteToken`],
+    _keys: {
+      slippage: `${prefix}Slippage`,
+      gasPrice: `${prefix}GasPrice`,
+      buyAmount: `${prefix}BuyAmount`,
+      customQuickBuy: `${prefix}CustomQuickBuy`,
+      customSlipValues: `${prefix}CustomSlipValues`,
+      customBuyAmounts: `${prefix}CustomBuyAmounts`,
+      customSellPcts: `${prefix}CustomSellPcts`,
+      quoteToken: `${prefix}QuoteToken`,
+      label: cap,
+    },
+  };
+}
+
+function initEvmChain(chain, config) {
+  createEvmClient(chain, state.evm[chain]?.config.rpcUrl || config[EVM_CHAINS[chain]?.rpcStorageKey]);
+}
+
 // ── BSC init ────────────────────────────────────────────────────────────────
 function initBsc(config) {
-  createEvmClient('bsc', config.rpcUrl);
-  return initEvmWalletClients();
+  state.evm.bsc.config = pickBscConfig(config);
+  return initEvmChain('bsc', config);
+}
+
+function initEth(config) {
+  state.evm.eth.config = pickPrefixedEvmConfig(config, 'eth');
+  return initEvmChain('eth', config);
+}
+
+function initSepolia(config) {
+  state.evm.sepolia.config = pickPrefixedEvmConfig(config, 'sepolia');
+  return initEvmChain('sepolia', config);
 }
 
 // ── SOL init ────────────────────────────────────────────────────────────────
@@ -123,15 +177,22 @@ function lamportsToSol(lamports) {
 }
 
 function saveChainConfig() {
-  if (state.currentChain === 'bsc') {
+  if (isEvm(state.currentChain)) {
     const evm = activeEvm();
     if (!evm) return;
-    chrome.storage.local.set({
-      slippage: $('slippage')?.value,
-      gasPrice: $('gasPriceInput')?.value,
-      buyAmount: state.amountDrafts.bsc.buy || '',
-      quoteToken: evm.quoteToken.symbol,
-    });
+    const keys = evm.config._keys || {
+      slippage: 'slippage',
+      gasPrice: 'gasPrice',
+      buyAmount: 'buyAmount',
+      quoteToken: 'quoteToken',
+    };
+    const update = {
+      [keys.slippage]: $('slippage')?.value,
+      [keys.gasPrice]: $('gasPriceInput')?.value,
+      [keys.buyAmount]: state.amountDrafts[state.currentChain].buy || '',
+      [keys.quoteToken]: evm.quoteToken.symbol,
+    };
+    chrome.storage.local.set(update);
   } else {
     const priorityFeeLamports = solToLamports($('gasPriceInput')?.value);
     const jitoTipLamports = solToLamports($('jitoTipInput')?.value);
@@ -147,23 +208,22 @@ function saveChainConfig() {
 }
 
 function restoreChainConfig(config) {
-  if (state.currentChain === 'bsc') {
+  if (isEvm(state.currentChain)) {
     const evm = activeEvm();
     if (!evm) return;
     const evmConfig = evm.config;
-    if (config.slippage) { $('slippage').value = config.slippage; updateSlippageBtn(config.slippage); }
-    if (config.gasPrice) { $('gasPriceInput').value = config.gasPrice; }
-    evmConfig.buyAmount = config.buyAmount || '';
-    if (!state.amountDrafts.bsc.buy) state.amountDrafts.bsc.buy = evmConfig.buyAmount;
-    evmConfig.customQuickBuy = config.customQuickBuy;
-    evmConfig.customSlipValues = config.customSlipValues;
-    evmConfig.customBuyAmounts = config.customBuyAmounts;
-    evmConfig.customSellPcts = config.customSellPcts;
+    const slip = evmConfig.slippage || '15';
+    $('slippage').value = slip;
+    updateSlippageBtn(slip);
+    if (evmConfig.gasPrice) { $('gasPriceInput').value = evmConfig.gasPrice; }
+    else { $('gasPriceInput').value = '3'; }
+    evmConfig.buyAmount = evmConfig.buyAmount || '';
+    if (!state.amountDrafts[state.currentChain].buy) state.amountDrafts[state.currentChain].buy = evmConfig.buyAmount;
     // Restore quote token selection
-    if (config.quoteToken) {
-      switchQuoteToken(config.quoteToken);
+    if (evmConfig.quoteToken) {
+      switchQuoteToken(evmConfig.quoteToken);
       const qs = $('quoteSelect');
-      if (qs) qs.value = config.quoteToken;
+      if (qs) qs.value = evmConfig.quoteToken;
     }
   } else {
     const solConfig = state.solConfig;
@@ -204,14 +264,22 @@ async function switchChain(chain) {
   const badge = $('tokenNameBadge'); if (badge) badge.classList.remove('show');
   const lpDiv = $('lpInfo'); if (lpDiv) lpDiv.style.display = 'none';
 
-  const config = await chrome.storage.local.get([...BSC_CONFIG_KEYS, ...SOL_CONFIG_KEYS]);
-  restoreChainConfig(config);
-
-  if (chain === 'sol') {
+  const config = await chrome.storage.local.get(ALL_CONFIG_KEYS);
+  if (chain === 'bsc') {
+    initBsc(config);
+    stopBlockhashPrefetch();
+  } else if (chain === 'eth') {
+    initEth(config);
+    stopBlockhashPrefetch();
+  } else if (chain === 'sepolia') {
+    initSepolia(config);
+    stopBlockhashPrefetch();
+  } else if (chain === 'sol') {
     await initSol(config);
   } else {
     stopBlockhashPrefetch();
   }
+  restoreChainConfig(config);
 
   applyChainUI();
   renderAllQuickButtons();
@@ -237,6 +305,8 @@ async function initAfterUnlock() {
   const config = await chrome.storage.local.get(ALL_CONFIG_KEYS);
   await migrateEvmStorage(config);
   state.evm.bsc.config = pickBscConfig(config);
+  state.evm.eth.config = pickPrefixedEvmConfig(config, 'eth');
+  state.evm.sepolia.config = pickPrefixedEvmConfig(config, 'sepolia');
 
   // Legacy single-key migration: write into wallets array first, then normal init handles decryption
   if (config.privateKey && !config.evmWallets && !config.wallets && isEncrypted(config.privateKey)) {
@@ -257,7 +327,7 @@ async function initAfterUnlock() {
   state.evmActiveWalletIds = config.evmActiveWalletIds || config.activeWalletIds || [];
   state.solWallets = config.solWallets || [];
   state.solActiveWalletIds = config.solActiveWalletIds || [];
-  state.currentChain = config.currentChain || 'bsc';
+  state.currentChain = (config.currentChain === 'sol' || isEvm(config.currentChain)) ? config.currentChain : 'bsc';
 
   if (state.evmWallets.length === 0 && state.solWallets.length === 0) {
     $('noConfig').style.display = 'block';
@@ -270,7 +340,10 @@ async function initAfterUnlock() {
 
   // initBsc must complete first: it calls initWallets() which populates both BSC and SOL
   // address maps; initSol then reads the cached result for SOL addresses
-  await Promise.all([initBsc(config), loadApprovedTokens()]);
+  initBsc(config);
+  initEth(config);
+  initSepolia(config);
+  await Promise.all([initEvmWalletClients(), loadApprovedTokens()]);
   if (state.currentChain === 'sol') await initSol(config);
   else await initSolWalletsOnly(config);
 
@@ -287,10 +360,10 @@ async function init() {
   setupEvents();
   setupLockEvents(initAfterUnlock);
 
-  const chainBsc = $('chainBsc');
-  const chainSol = $('chainSol');
-  if (chainBsc) chainBsc.addEventListener('click', () => switchChain('bsc'));
-  if (chainSol) chainSol.addEventListener('click', () => switchChain('sol'));
+  ['Bsc', 'Eth', 'Sepolia', 'Sol'].forEach(c => {
+    const btn = document.getElementById('chain' + c);
+    if (btn) btn.addEventListener('click', () => switchChain(c.toLowerCase()));
+  });
 
   const canProceed = await checkAndShowLock();
   if (!canProceed) return;
@@ -308,7 +381,7 @@ function onReady() {
   window.addEventListener('message', (event) => {
     const data = event?.data;
     if (!data || data.type !== 'FT_EMBED_TARGET' || !data.address) return;
-    applyEmbedTarget({ address: data.address, chain: data.chain === 'sol' ? 'sol' : 'bsc' });
+    applyEmbedTarget({ address: data.address, chain: data.chain === 'sol' || isEvm(data.chain) ? data.chain : 'bsc' });
   });
   chrome.runtime.onMessage.addListener((message) => {
     if (message.type === 'SOL_RPC_UPDATED') {

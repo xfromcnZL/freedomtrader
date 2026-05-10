@@ -384,11 +384,19 @@
     </div>
 
     <div class="card">
-      <div class="card-title">🌐 BSC RPC 配置</div>
+      <div class="card-title">🌐 EVM RPC 配置</div>
       <div style="font-size: 12px; color: var(--text2); margin-bottom: 10px;">留空则使用默认多节点自动切换（内置 8 个公共 RPC）</div>
       <div class="form-group">
-        <label>交易 RPC（优先使用，故障自动切换备用节点）</label>
+        <label>BSC RPC</label>
         <input id="rpcUrl" type="text" placeholder="留空使用默认多节点">
+      </div>
+      <div class="form-group">
+        <label>ETH RPC</label>
+        <input type="text" id="ethRpcUrl" placeholder="https://eth.llamarpc.com">
+      </div>
+      <div class="form-group">
+        <label>Sepolia RPC (测试网)</label>
+        <input type="text" id="sepoliaRpcUrl" placeholder="https://ethereum-sepolia-rpc.publicnode.com">
       </div>
       <button id="saveRpcBtn" class="btn btn-primary btn-small">保存 RPC</button>
     </div>

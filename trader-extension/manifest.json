@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Freedom Trader",
-  "version": "2.1.1",
-  "description": "BSC + Solana 双链聚合交易终端 — 0 手续费买卖，多钱包批量交易，Pump.fun / PumpSwap / Four.meme / PancakeSwap 全覆盖，Jito 加速上链",
+  "version": "2.2.0",
+  "description": "BSC + ETH + Solana 三链聚合交易终端",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage",
@@ -25,10 +25,18 @@
     "https://*.bnbchain.org/*",
     "https://*.getblock.io/*",
     "https://*.jito.wtf/*",
-    "https://*.48.club/*"
+    "https://*.48.club/*",
+    "https://*.llamarpc.com/*",
+    "https://*.ankr.com/*",
+    "https://*.blastapi.io/*",
+    "https://cloudflare-eth.com/*",
+    "https://*.flashbots.net/*",
+    "https://*.tenderly.co/*",
+    "https://*.sepolia.org/*",
+    "https://*.etherscan.io/*"
   ],
   "action": {
-    "default_title": "Freedom Trader - BSC/SOL 聚合交易",
+    "default_title": "Freedom Trader - BSC/ETH/SOL 聚合交易",
     "default_icon": {
       "16": "icon16.png",
       "48": "icon48.png",

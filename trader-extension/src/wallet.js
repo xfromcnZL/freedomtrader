@@ -1,9 +1,9 @@
 import { activeEvm, state } from './state.js';
 import { $, withTimeout } from './utils.js';
-import { loadBscBalances, renderBscWalletSelector } from './bsc/wallet.js';
+import { loadEvmBalances, renderEvmWalletSelector } from './evm/wallet.js';
 import { loadSolBalances, renderSolWalletSelector } from './sol/wallet.js';
 
-export { createEvmClient, initEvmWalletClients } from './bsc/wallet.js';
+export { createEvmClient, initEvmWalletClients } from './evm/wallet.js';
 export { initSolWalletKeypairs } from './sol/wallet.js';
 
 let _loadBalancesPromise = null;
@@ -49,7 +49,7 @@ export async function loadBalances() {
   const promise = withTimeout((async () => {
     const applied = state.currentChain === 'sol'
       ? await loadSolBalances(isCurrent)
-      : await loadBscBalances(isCurrent);
+      : await loadEvmBalances(state.currentChain, isCurrent);
     if (applied && isCurrent()) updateBalanceHint();
   })(), 15000).catch(e => console.warn('[BALANCE]', e.message));
   _loadBalancesPromise = promise;
@@ -70,7 +70,7 @@ export function renderWalletSelector() {
   if (state.currentChain === 'sol') {
     renderSolWalletSelector(container, renderWalletSelector, loadBalances);
   } else {
-    renderBscWalletSelector(container, renderWalletSelector, loadBalances);
+    renderEvmWalletSelector(state.currentChain, container, renderWalletSelector, loadBalances);
   }
 
   // label 包裹 checkbox，点击 label 任意处即可切换，无需额外 onclick

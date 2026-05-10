@@ -215,6 +215,17 @@
       background: var(--yellow-bg); color: var(--yellow);
       border: 1px solid var(--yellow-border);
     }
+    .chain-btn.active[data-chain="eth"] {
+      background: var(--accent-bg); color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .chain-btn.testnet {
+      border: 1px solid var(--yellow-border);
+    }
+    .chain-btn.active[data-chain="sepolia"] {
+      background: var(--yellow-bg); color: var(--yellow);
+      border: 1px solid var(--yellow-border);
+    }
     .chain-btn.active[data-chain="sol"] {
       background: var(--purple-bg); color: var(--purple);
       border: 1px solid rgba(124,58,237,0.2);
@@ -736,6 +747,8 @@
       <div class="header-tools">
         <div class="chain-switch">
           <button type="button" class="chain-btn active" id="chainBsc" data-chain="bsc">BSC</button>
+          <button type="button" class="chain-btn" id="chainEth" data-chain="eth">ETH</button>
+          <button type="button" class="chain-btn testnet" id="chainSepolia" data-chain="sepolia">Sepolia</button>
           <button type="button" class="chain-btn" id="chainSol" data-chain="sol">SOL</button>
         </div>
         <div id="walletCount" class="chip chip-accent">0/0</div>
@@ -822,11 +835,11 @@
           </div>
           <!-- 自定义编辑面板 -->
           <div id="quickEditPanel" class="quick-edit" style="display:none;">
-            <div class="form-label" style="margin-top:8px;"><span>买入快捷金额 (BNB)</span></div>
+            <div class="form-label" style="margin-top:8px;"><span>买入快捷金额</span></div>
             <input id="customQuickBuy" type="text" class="form-input" placeholder="0.01, 0.05, 0.1, 0.5, 1">
             <div class="form-label" style="margin-top:6px;"><span>滑点快捷值 (%)</span></div>
             <input id="customSlipValues" type="text" class="form-input" placeholder="5, 10, 15, 25, 49">
-            <div class="form-label" style="margin-top:6px;"><span>快速买入金额 (BNB)</span></div>
+            <div class="form-label" style="margin-top:6px;"><span>快速买入金额</span></div>
             <input id="customBuyAmounts" type="text" class="form-input" placeholder="0.01, 0.05, 0.1, 0.5">
             <div class="form-label" style="margin-top:6px;"><span>快速卖出比例 (%)</span></div>
             <input id="customSellPcts" type="text" class="form-input" placeholder="25, 50, 75, 100">
