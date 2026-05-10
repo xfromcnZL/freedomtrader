@@ -15,6 +15,8 @@
     'dexscreener.com',
     'birdeye.so',
     'photons.club',
+    'etherscan.io',
+    'app.uniswap.org',
   ];
   const ROOT_ID = 'ft-overlay-root';
   const PANEL_WIDTH = 420;
@@ -109,11 +111,35 @@
       if (match) return { address: match[1], chain: 'sol' };
     }
 
+    // Sepolia (testnet) — must come before generic ETH patterns
+    const sepoliaPatterns = [
+      /sepolia\.etherscan\.io\/(?:token|address)\/(0x[a-fA-F0-9]{40})/i,
+    ];
+    for (const pattern of sepoliaPatterns) {
+      const match = url.match(pattern);
+      if (match) return { address: match[1].toLowerCase(), chain: 'sepolia' };
+    }
+
+    // ETH mainnet
+    const ethPatterns = [
+      /etherscan\.io\/(?:token|address)\/(0x[a-fA-F0-9]{40})/i,
+      /gmgn\.ai\/eth\/token\/(0x[a-fA-F0-9]{40})/i,
+      /dexscreener\.com\/ethereum\/(0x[a-fA-F0-9]{40})/i,
+      /app\.uniswap\.org\/.*[?&]outputCurrency=(0x[a-fA-F0-9]{40})/i,
+      /app\.uniswap\.org\/.*[?&]inputCurrency=(0x[a-fA-F0-9]{40})/i,
+      /app\.uniswap\.org\/explore\/tokens\/ethereum\/(0x[a-fA-F0-9]{40})/i,
+    ];
+    for (const pattern of ethPatterns) {
+      const match = url.match(pattern);
+      if (match) return { address: match[1].toLowerCase(), chain: 'eth' };
+    }
+
     const bscPatterns = [
       /debot\.io\/(address|token)\/[^/]*\/(?:\d+_)?(0x[a-fA-F0-9]{40})/i,
       /debot\.ai\/(address|token)\/[^/]*\/(?:\d+_)?(0x[a-fA-F0-9]{40})/i,
+      /gmgn\.ai\/bsc\/token\/(0x[a-fA-F0-9]{40})/i,
       /gmgn\.ai\/token\/[^/]*\/(0x[a-fA-F0-9]{40})/i,
-      /dexscreener\.com\/[^/]*\/(0x[a-fA-F0-9]{40})/i,
+      /dexscreener\.com\/bsc\/(0x[a-fA-F0-9]{40})/i,
       /dextools\.io.*\/(0x[a-fA-F0-9]{40})/i,
       /poocoin\.app\/tokens\/(0x[a-fA-F0-9]{40})/i,
       /bscscan\.com\/token\/(0x[a-fA-F0-9]{40})/i,
