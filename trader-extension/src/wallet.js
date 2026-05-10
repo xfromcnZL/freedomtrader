@@ -1,9 +1,9 @@
-import { state } from './state.js';
+import { activeEvm, state } from './state.js';
 import { $, withTimeout } from './utils.js';
 import { loadBscBalances, renderBscWalletSelector } from './bsc/wallet.js';
 import { loadSolBalances, renderSolWalletSelector } from './sol/wallet.js';
 
-export { createClient, initWalletClients } from './bsc/wallet.js';
+export { createEvmClient, initEvmWalletClients } from './bsc/wallet.js';
 export { initSolWalletKeypairs } from './sol/wallet.js';
 
 let _loadBalancesPromise = null;
@@ -14,14 +14,18 @@ function getBalanceContextKey() {
   if (state.currentChain === 'sol') {
     return `sol:${state.solConfig.rpcUrl || ''}:${state.solActiveWalletIds.join(',')}`;
   }
-  return `bsc:${state.config.rpcUrl || ''}:${state.activeWalletIds.join(',')}`;
+  const evm = activeEvm();
+  if (!evm) return `${state.currentChain}::`;
+  return `${state.currentChain}:${evm.config.rpcUrl || ''}:${state.evmActiveWalletIds.join(',')}`;
 }
 
 export function updateBalanceHint() {
   if (state.currentChain === 'sol') {
     $('balanceHint').textContent = `${state.solActiveWalletIds.filter(id => state.solAddresses.has(id)).length} 个钱包`;
   } else {
-    $('balanceHint').textContent = `${state.activeWalletIds.filter(id => state.walletClients.has(id)).length} 个钱包`;
+    const evm = activeEvm();
+    if (!evm) return;
+    $('balanceHint').textContent = `${state.evmActiveWalletIds.filter(id => evm.walletClients.has(id)).length} 个钱包`;
   }
 }
 
@@ -29,7 +33,9 @@ export function updateSelectedCount() {
   if (state.currentChain === 'sol') {
     $('selectedCount').textContent = state.solActiveWalletIds.filter(id => state.solAddresses.has(id)).length;
   } else {
-    $('selectedCount').textContent = state.activeWalletIds.filter(id => state.walletClients.has(id)).length;
+    const evm = activeEvm();
+    if (!evm) return;
+    $('selectedCount').textContent = state.evmActiveWalletIds.filter(id => evm.walletClients.has(id)).length;
   }
 }
 

@@ -1,5 +1,5 @@
 import { formatUnits, parseUnits } from 'viem';
-import { state } from './state.js';
+import { activeEvm, state } from './state.js';
 import { $, getTradeAmountDecimals, normalizeAmount } from './utils.js';
 import { showStatus, showToast } from './ui.js';
 import { buy, sell } from './bsc/trading.js';
@@ -8,7 +8,7 @@ import { loadBalances } from './wallet.js';
 import { detectToken } from './token.js';
 
 function isSol() { return state.currentChain === 'sol'; }
-function quoteSymbol() { return isSol() ? 'SOL' : 'BNB'; }
+function quoteSymbol() { return isSol() ? 'SOL' : activeEvm().quoteToken.symbol; }
 function getBuyDecimals() { return getTradeAmountDecimals(state.currentChain, 'buy', state.tokenInfo.decimals); }
 function getSellDecimals() { return getTradeAmountDecimals(state.currentChain, 'sell', state.tokenInfo.decimals); }
 
@@ -16,7 +16,8 @@ function getActiveWallets() {
   if (isSol()) {
     return state.solActiveWalletIds.filter(id => state.solAddresses.has(id));
   }
-  return state.activeWalletIds.filter(id => state.walletClients.has(id));
+  const evm = activeEvm();
+  return state.evmActiveWalletIds.filter(id => evm.walletClients.has(id));
 }
 
 function getSlippage() {

@@ -64,9 +64,9 @@ export async function resetAll() {
   await send('resetAll');
 }
 
-// Decrypt all wallets in background, return { bsc: {id: addr}, sol: {id: addr} }
-export async function initWallets(rpcUrl) {
-  return send('initWallets', { rpcUrl });
+// Decrypt all wallets in background, return { evm: { bsc: {id: addr} }, sol: {id: addr} }
+export async function initWallets({ rpcUrls } = {}) {
+  return send('initWallets', { rpcUrls: rpcUrls || {} });
 }
 
 function serializeArg(v) {
@@ -75,16 +75,21 @@ function serializeArg(v) {
   return v;
 }
 
-// BSC: sign + send writeContract via background. Returns { txHash }.
-export async function bscWriteContract(walletId, { address, abi, functionName, args, value, gas, gasPrice }) {
+// EVM: sign + send writeContract via background. Returns { txHash }.
+export async function evmWriteContract(chain, walletId, { address, abi, functionName, args, value, gas, gasPrice }) {
   const payload = {
-    walletId, address, abi, functionName,
+    chain, walletId, address, abi, functionName,
     args: args.map(serializeArg),
     gas: gas.toString(),
     gasPrice: gasPrice.toString(),
   };
   if (value != null) payload.value = value.toString();
-  return send('bscWriteContract', payload);
+  return send('evmWriteContract', payload);
+}
+
+// Compatibility for old BSC-only call sites.
+export async function bscWriteContract(walletId, params) {
+  return evmWriteContract('bsc', walletId, params);
 }
 
 // SOL: sign + send a serialized transaction via background. Returns { signature }.

@@ -1,10 +1,10 @@
 // Freedom Trader (FT) - BSC/SOL 聚合交易终端 | 完全免费，小费自愿
 import { isEncrypted } from './crypto.js';
-import { state } from './state.js';
+import { activeEvm, state } from './state.js';
 import { $ } from './utils.js';
 import { LAMPORTS_PER_SOL } from './sol/constants.js';
 import { checkAndShowLock, setupLockEvents } from './lock.js';
-import { createClient, initWalletClients, initSolWalletKeypairs, renderWalletSelector, loadBalances } from './wallet.js';
+import { createEvmClient, initEvmWalletClients, initSolWalletKeypairs, renderWalletSelector, loadBalances } from './wallet.js';
 import { setupEvents, updateSlippageBtn, renderAllQuickButtons, showToast, applyChainUI, switchQuoteToken } from './ui.js';
 import { detectToken } from './token.js';
 import { setConnection, stopBlockhashPrefetch } from './sol/connection.js';
@@ -63,9 +63,15 @@ async function applyPendingEmbedTarget() {
 
 // ── Storage keys per chain ──────────────────────────────────────────────────
 const BSC_CONFIG_KEYS = [
-  'wallets', 'activeWalletIds', 'rpcUrl', 'slippage', 'tipRate',
+  'evmWallets', 'evmActiveWalletIds', 'wallets', 'activeWalletIds', 'rpcUrl', 'slippage', 'tipRate',
   'gasPrice', 'buyAmount', 'customQuickBuy', 'customSlipValues',
   'customBuyAmounts', 'customSellPcts', 'quoteToken'
+];
+
+const BSC_STATE_CONFIG_KEYS = [
+  'rpcUrl', 'slippage', 'tipRate', 'gasPrice', 'buyAmount',
+  'customQuickBuy', 'customSlipValues', 'customBuyAmounts', 'customSellPcts',
+  'quoteToken',
 ];
 
 const SOL_CONFIG_KEYS = [
@@ -76,10 +82,18 @@ const SOL_CONFIG_KEYS = [
 
 const ALL_CONFIG_KEYS = [...BSC_CONFIG_KEYS, ...SOL_CONFIG_KEYS, 'currentChain'];
 
+function pickBscConfig(config) {
+  const picked = {};
+  for (const key of BSC_STATE_CONFIG_KEYS) {
+    if (key in config) picked[key] = config[key];
+  }
+  return picked;
+}
+
 // ── BSC init ────────────────────────────────────────────────────────────────
 function initBsc(config) {
-  createClient(config.rpcUrl);
-  return initWalletClients();
+  createEvmClient('bsc', config.rpcUrl);
+  return initEvmWalletClients();
 }
 
 // ── SOL init ────────────────────────────────────────────────────────────────
@@ -110,11 +124,13 @@ function lamportsToSol(lamports) {
 
 function saveChainConfig() {
   if (state.currentChain === 'bsc') {
+    const evm = activeEvm();
+    if (!evm) return;
     chrome.storage.local.set({
       slippage: $('slippage')?.value,
       gasPrice: $('gasPriceInput')?.value,
       buyAmount: state.amountDrafts.bsc.buy || '',
-      quoteToken: state.quoteToken.symbol,
+      quoteToken: evm.quoteToken.symbol,
     });
   } else {
     const priorityFeeLamports = solToLamports($('gasPriceInput')?.value);
@@ -132,14 +148,17 @@ function saveChainConfig() {
 
 function restoreChainConfig(config) {
   if (state.currentChain === 'bsc') {
+    const evm = activeEvm();
+    if (!evm) return;
+    const evmConfig = evm.config;
     if (config.slippage) { $('slippage').value = config.slippage; updateSlippageBtn(config.slippage); }
     if (config.gasPrice) { $('gasPriceInput').value = config.gasPrice; }
-    state.config.buyAmount = config.buyAmount || '';
-    if (!state.amountDrafts.bsc.buy) state.amountDrafts.bsc.buy = state.config.buyAmount;
-    state.config.customQuickBuy = config.customQuickBuy;
-    state.config.customSlipValues = config.customSlipValues;
-    state.config.customBuyAmounts = config.customBuyAmounts;
-    state.config.customSellPcts = config.customSellPcts;
+    evmConfig.buyAmount = config.buyAmount || '';
+    if (!state.amountDrafts.bsc.buy) state.amountDrafts.bsc.buy = evmConfig.buyAmount;
+    evmConfig.customQuickBuy = config.customQuickBuy;
+    evmConfig.customSlipValues = config.customSlipValues;
+    evmConfig.customBuyAmounts = config.customBuyAmounts;
+    evmConfig.customSellPcts = config.customSellPcts;
     // Restore quote token selection
     if (config.quoteToken) {
       switchQuoteToken(config.quoteToken);
@@ -147,6 +166,7 @@ function restoreChainConfig(config) {
       if (qs) qs.value = config.quoteToken;
     }
   } else {
+    const solConfig = state.solConfig;
     const slip = config.solSlippage || '15';
     const feeLamports = config.solPriorityFee ?? 100000;
     const jitoLamports = config.solJitoTip ?? 100000;
@@ -157,14 +177,14 @@ function restoreChainConfig(config) {
     const jitoInput = $('jitoTipInput');
     if (jitoInput) jitoInput.value = lamportsToSol(jitoLamports);
 
-    state.solConfig.priorityFee = Number(feeLamports);
-    state.solConfig.jitoTip = Number(jitoLamports);
-    state.config.solBuyAmount = amt;
+    solConfig.priorityFee = Number(feeLamports);
+    solConfig.jitoTip = Number(jitoLamports);
+    solConfig.solBuyAmount = amt;
     if (!state.amountDrafts.sol.buy) state.amountDrafts.sol.buy = amt;
-    state.config.solCustomQuickBuy = config.solCustomQuickBuy;
-    state.config.solCustomSlipValues = config.solCustomSlipValues;
-    state.config.solCustomBuyAmounts = config.solCustomBuyAmounts;
-    state.config.solCustomSellPcts = config.solCustomSellPcts;
+    solConfig.solCustomQuickBuy = config.solCustomQuickBuy;
+    solConfig.solCustomSlipValues = config.solCustomSlipValues;
+    solConfig.solCustomBuyAmounts = config.solCustomBuyAmounts;
+    solConfig.solCustomSellPcts = config.solCustomSellPcts;
   }
 }
 
@@ -200,24 +220,46 @@ async function switchChain(chain) {
 }
 
 // ── Bootstrap ───────────────────────────────────────────────────────────────
+async function migrateEvmStorage(config) {
+  const updates = {};
+  if (!config.evmWallets && config.wallets) {
+    config.evmWallets = config.wallets;
+    updates.evmWallets = config.wallets;
+  }
+  if (!config.evmActiveWalletIds && config.activeWalletIds) {
+    config.evmActiveWalletIds = config.activeWalletIds;
+    updates.evmActiveWalletIds = config.activeWalletIds;
+  }
+  if (Object.keys(updates).length > 0) await chrome.storage.local.set(updates);
+}
+
 async function initAfterUnlock() {
-  state.config = await chrome.storage.local.get(ALL_CONFIG_KEYS);
+  const config = await chrome.storage.local.get(ALL_CONFIG_KEYS);
+  await migrateEvmStorage(config);
+  state.evm.bsc.config = pickBscConfig(config);
 
   // Legacy single-key migration: write into wallets array first, then normal init handles decryption
-  if (state.config.privateKey && !state.config.wallets && isEncrypted(state.config.privateKey)) {
-    const legacyWallet = { id: 'legacy', name: '旧钱包', address: '', encryptedKey: state.config.privateKey };
-    state.config.wallets = [legacyWallet];
-    state.config.activeWalletIds = ['legacy'];
-    await chrome.storage.local.set({ wallets: state.config.wallets, activeWalletIds: state.config.activeWalletIds });
+  if (config.privateKey && !config.evmWallets && !config.wallets && isEncrypted(config.privateKey)) {
+    const legacyWallet = { id: 'legacy', name: '旧钱包', address: '', encryptedKey: config.privateKey };
+    config.evmWallets = [legacyWallet];
+    config.evmActiveWalletIds = ['legacy'];
+    config.wallets = config.evmWallets;
+    config.activeWalletIds = config.evmActiveWalletIds;
+    await chrome.storage.local.set({
+      evmWallets: config.evmWallets,
+      evmActiveWalletIds: config.evmActiveWalletIds,
+      wallets: config.wallets,
+      activeWalletIds: config.activeWalletIds,
+    });
   }
 
-  state.wallets = state.config.wallets || [];
-  state.activeWalletIds = state.config.activeWalletIds || [];
-  state.solWallets = state.config.solWallets || [];
-  state.solActiveWalletIds = state.config.solActiveWalletIds || [];
-  state.currentChain = state.config.currentChain || 'bsc';
+  state.evmWallets = config.evmWallets || config.wallets || [];
+  state.evmActiveWalletIds = config.evmActiveWalletIds || config.activeWalletIds || [];
+  state.solWallets = config.solWallets || [];
+  state.solActiveWalletIds = config.solActiveWalletIds || [];
+  state.currentChain = config.currentChain || 'bsc';
 
-  if (state.wallets.length === 0 && state.solWallets.length === 0) {
+  if (state.evmWallets.length === 0 && state.solWallets.length === 0) {
     $('noConfig').style.display = 'block';
     $('tradeUI').style.display = 'none';
     return;
@@ -228,11 +270,11 @@ async function initAfterUnlock() {
 
   // initBsc must complete first: it calls initWallets() which populates both BSC and SOL
   // address maps; initSol then reads the cached result for SOL addresses
-  await Promise.all([initBsc(state.config), loadApprovedTokens()]);
-  if (state.currentChain === 'sol') await initSol(state.config);
-  else await initSolWalletsOnly(state.config);
+  await Promise.all([initBsc(config), loadApprovedTokens()]);
+  if (state.currentChain === 'sol') await initSol(config);
+  else await initSolWalletsOnly(config);
 
-  restoreChainConfig(state.config);
+  restoreChainConfig(config);
   applyChainUI();
   renderAllQuickButtons();
   renderWalletSelector();

@@ -1,7 +1,7 @@
 import { formatUnits, parseUnits } from 'viem';
 import { FREEDOM_ROUTER } from './config.js';
 import { ROUTER_ABI, ERC20_ABI, ROUTE, ETH_SENTINEL } from '../constants.js';
-import { state } from '../state.js';
+import { activeEvm, state } from '../state.js';
 import { $, isValidAddress, formatNum, escapeHtml } from '../utils.js';
 import { showStatus, updateHeaderToken } from '../ui.js';
 import { updateBalanceHint } from '../wallet.js';
@@ -16,14 +16,15 @@ export async function detectBscToken(addr) {
   showStatus('检测中...', 'pending');
 
   try {
-    const tokenEntries = state.activeWalletIds.map(id => ({ id, wc: state.walletClients.get(id) })).filter(e => e.wc);
+    const evm = activeEvm();
+    const tokenEntries = state.evmActiveWalletIds.map(id => ({ id, wc: evm.walletClients.get(id) })).filter(e => e.wc);
 
     const [info, symbol, decimals, ...tokenBals] = await Promise.all([
-      state.publicClient.readContract({ address: FREEDOM_ROUTER, abi: ROUTER_ABI, functionName: 'getTokenInfo', args: [addr] }),
-      state.publicClient.readContract({ address: addr, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => '???'),
-      state.publicClient.readContract({ address: addr, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => 18),
+      evm.publicClient.readContract({ address: FREEDOM_ROUTER, abi: ROUTER_ABI, functionName: 'getTokenInfo', args: [addr] }),
+      evm.publicClient.readContract({ address: addr, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => '???'),
+      evm.publicClient.readContract({ address: addr, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => 18),
       ...tokenEntries.map(e =>
-        state.publicClient.readContract({ address: addr, abi: ERC20_ABI, functionName: 'balanceOf', args: [e.wc.address] }).catch(() => 0n)
+        evm.publicClient.readContract({ address: addr, abi: ERC20_ABI, functionName: 'balanceOf', args: [e.wc.address] }).catch(() => 0n)
       )
     ]);
 
@@ -107,11 +108,12 @@ export async function detectBscToken(addr) {
 
 async function fetchTokenPrice(tokenAddr, decimals) {
   try {
+    const evm = activeEvm();
     const oneToken = 10n ** BigInt(decimals);
-    const qAddr = state.quoteToken.address;
-    const qDec = state.quoteToken.decimals;
-    const qs = state.quoteToken.symbol;
-    const priceWei = await state.publicClient.readContract({
+    const qAddr = evm.quoteToken.address;
+    const qDec = evm.quoteToken.decimals;
+    const qs = evm.quoteToken.symbol;
+    const priceWei = await evm.publicClient.readContract({
       address: FREEDOM_ROUTER, abi: ROUTER_ABI,
       functionName: 'quote', args: [tokenAddr, oneToken, qAddr]
     });

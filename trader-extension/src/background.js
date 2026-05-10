@@ -8,6 +8,8 @@ import { Keypair, Transaction, Connection } from '@solana/web3.js';
 import bs58 from 'bs58';
 
 const DEFAULT_RPC = 'https://bsc-dataseed.bnbchain.org';
+const EVM_VIEM_CHAINS = { bsc };
+const EVM_DEFAULT_RPCS = { bsc: DEFAULT_RPC };
 const JITO_BLOCK_ENGINES = [
   'https://mainnet.block-engine.jito.wtf',
   'https://amsterdam.mainnet.block-engine.jito.wtf',
@@ -31,9 +33,9 @@ let unlockTime = 0;
 let cachedPassword = null; // survives via session storage for SW restart
 
 // Wallet state — private keys never leave this scope
-const bscClients = new Map();   // walletId -> { client, account }
+const evmClients = { bsc: new Map() };   // chain -> walletId -> { client, account }
 const solKeypairs = new Map();  // walletId -> Keypair
-let bscPublicClient = null;
+const evmPublicClients = { bsc: null };
 let solConnection = null;
 let floatingWindowId = null;
 
@@ -111,7 +113,7 @@ async function clearSession() {
   cachedKey = null;
   cachedPassword = null;
   unlockTime = 0;
-  bscClients.clear();
+  for (const clients of Object.values(evmClients)) clients.clear();
   solKeypairs.clear();
   await chrome.storage.session.remove(['ft_pw', 'ft_ut']);
 }
@@ -139,10 +141,13 @@ function deserializeArg(v) {
 
 // ==================== Wallet initialization ====================
 
-async function buildBscClients(wallets, rpcUrl) {
-  bscClients.clear();
-  const url = (rpcUrl || '').trim() || DEFAULT_RPC;
-  bscPublicClient = createPublicClient({ chain: bsc, transport: http(url) });
+async function buildEvmClients(chain, wallets, rpcUrl) {
+  const viemChain = EVM_VIEM_CHAINS[chain];
+  if (!viemChain) return {};
+  if (!evmClients[chain]) evmClients[chain] = new Map();
+  evmClients[chain].clear();
+  const url = (rpcUrl || '').trim() || EVM_DEFAULT_RPCS[chain] || DEFAULT_RPC;
+  evmPublicClients[chain] = createPublicClient({ chain: viemChain, transport: http(url) });
 
   const result = {};
   for (const w of wallets) {
@@ -151,11 +156,11 @@ async function buildBscClients(wallets, rpcUrl) {
       if (!plain) continue;
       let key = plain.startsWith('0x') ? plain : '0x' + plain;
       const account = privateKeyToAccount(key);
-      const client = createWalletClient({ chain: bsc, transport: http(url), account });
-      bscClients.set(w.id, { client, account });
+      const client = createWalletClient({ chain: viemChain, transport: http(url), account });
+      evmClients[chain].set(w.id, { client, account });
       result[w.id] = account.address;
     } catch (e) {
-      console.error('BSC wallet init failed:', w.id, e);
+      console.error(`${chain.toUpperCase()} wallet init failed:`, w.id, e);
     }
   }
   return result;
@@ -244,29 +249,36 @@ const handlers = {
     await chrome.storage.local.clear();
     cachedKey = null;
     unlockTime = 0;
-    bscClients.clear();
+    for (const clients of Object.values(evmClients)) clients.clear();
     solKeypairs.clear();
     floatingWindowId = null;
     return { ok: true };
   },
 
   // Decrypt all wallets, build signing clients internally, return address maps only
-  async initWallets({ rpcUrl }) {
+  async initWallets({ rpcUrls, rpcUrl }) {
     if (!(await checkExpiry())) return { error: '未解锁' };
-    const stored = await chrome.storage.local.get(['wallets', 'solWallets']);
-    const bscAddrs = await buildBscClients(stored.wallets || [], rpcUrl);
+    const urls = rpcUrls || { bsc: rpcUrl };
+    const stored = await chrome.storage.local.get(['evmWallets', 'wallets', 'solWallets']);
+    const evmWallets = stored.evmWallets || stored.wallets || [];
+    const evm = {};
+    for (const chain of Object.keys(EVM_VIEM_CHAINS)) {
+      evm[chain] = await buildEvmClients(chain, evmWallets, urls[chain]);
+    }
     const solAddrs = await buildSolKeypairs(stored.solWallets || []);
-    return { bsc: bscAddrs, sol: solAddrs };
+    return { evm, bsc: evm.bsc || {}, sol: solAddrs };
   },
 
-  // BSC: sign and send a writeContract call
-  async bscWriteContract({ walletId, address, abi, functionName, args, value, gas, gasPrice }) {
+  // EVM: sign and send a writeContract call
+  async evmWriteContract({ chain = 'bsc', walletId, address, abi, functionName, args, value, gas, gasPrice }) {
     if (!(await checkExpiry())) return { error: '已锁定，请重新解锁' };
-    let wc = bscClients.get(walletId);
+    const clients = evmClients[chain] || new Map();
+    let wc = clients.get(walletId);
     if (!wc) {
       const cfg = await chrome.storage.local.get(['rpcUrl']);
-      await handlers.initWallets({ rpcUrl: cfg.rpcUrl || DEFAULT_RPC });
-      wc = bscClients.get(walletId);
+      const rpcUrls = { bsc: cfg.rpcUrl || DEFAULT_RPC };
+      await handlers.initWallets({ rpcUrls });
+      wc = evmClients[chain]?.get(walletId);
     }
     if (!wc) return { error: '钱包未初始化: ' + walletId };
 
@@ -284,13 +296,17 @@ const handlers = {
     }
   },
 
+  async bscWriteContract(message) {
+    return handlers.evmWriteContract({ ...message, chain: 'bsc' });
+  },
+
   // SOL: receive serialized unsigned tx, sign with keypair, send via RPC + Jito
   async solSignAndSend({ walletId, txBase64, rpcUrl, jitoTipLamports }) {
     if (!(await checkExpiry())) return { error: '已锁定，请重新解锁' };
     let kp = solKeypairs.get(walletId);
     if (!kp) {
       const cfg = await chrome.storage.local.get(['rpcUrl']);
-      await handlers.initWallets({ rpcUrl: cfg.rpcUrl || DEFAULT_RPC });
+      await handlers.initWallets({ rpcUrls: { bsc: cfg.rpcUrl || DEFAULT_RPC } });
       kp = solKeypairs.get(walletId);
     }
     if (!kp) return { error: 'SOL 钱包未初始化: ' + walletId };
@@ -315,13 +331,13 @@ const handlers = {
     }
   },
 
-  // Get the BSC address for a wallet (for read-only operations)
-  async getWalletAddress({ walletId, chain }) {
+  // Get the address for a wallet (for read-only operations)
+  async getWalletAddress({ walletId, chain = 'bsc' }) {
     if (chain === 'sol') {
       const kp = solKeypairs.get(walletId);
       return { address: kp ? kp.publicKey.toBase58() : null };
     }
-    const wc = bscClients.get(walletId);
+    const wc = evmClients[chain]?.get(walletId);
     return { address: wc ? wc.account.address : null };
   },
 

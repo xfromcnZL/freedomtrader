@@ -1,5 +1,5 @@
 import { formatUnits, parseUnits } from 'viem';
-import { state } from './state.js';
+import { activeEvm, state } from './state.js';
 import { $, formatNum, getTradeAmountDecimals, normalizeAmount, sanitizeAmountInput, withTimeout } from './utils.js';
 import { FREEDOM_ROUTER, QUOTE_TOKENS } from './bsc/config.js';
 import { ROUTER_ABI, ROUTE, ETH_SENTINEL } from './constants.js';
@@ -7,9 +7,10 @@ import { LAMPORTS_PER_SOL } from './sol/constants.js';
 
 function isSol() { return state.currentChain === 'sol'; }
 function nativeSymbol() { return isSol() ? 'SOL' : 'BNB'; }
-function quoteSymbol() { return isSol() ? 'SOL' : state.quoteToken.symbol; }
-function _isNativeQuote() { return state.quoteToken.address === ETH_SENTINEL; }
+function quoteSymbol() { return isSol() ? 'SOL' : activeEvm().quoteToken.symbol; }
+function _isNativeQuote() { return activeEvm().quoteToken.address === ETH_SENTINEL; }
 function isEmbeddedMode() { return document.body.classList.contains('embedded-mode'); }
+function activeConfig() { return isSol() ? state.solConfig : activeEvm().config; }
 function getAmountInputDecimals(mode = state.tradeMode) {
   return mode === 'sell'
     ? getTradeAmountDecimals(state.currentChain, 'sell', state.tokenInfo.decimals)
@@ -22,12 +23,14 @@ function getAmountDraftBucket() {
   return state.amountDrafts[state.currentChain];
 }
 function getStoredBuyAmount() {
-  return isSol() ? (state.config.solBuyAmount || '') : (state.config.buyAmount || '');
+  const config = activeConfig();
+  return isSol() ? (config.solBuyAmount || '') : (config.buyAmount || '');
 }
 function setStoredBuyAmount(value) {
   const key = isSol() ? 'solBuyAmount' : 'buyAmount';
-  if (isSol()) state.config.solBuyAmount = value;
-  else state.config.buyAmount = value;
+  const config = activeConfig();
+  if (isSol()) config.solBuyAmount = value;
+  else config.buyAmount = value;
   chrome.storage.local.set({ [key]: value });
 }
 function getAmountDraft(mode = state.tradeMode) {
@@ -106,7 +109,7 @@ async function _updatePriceImpl(requestId) {
   const sol = isSol();
   const walletCount = sol
     ? state.solActiveWalletIds.filter(id => state.solAddresses.has(id)).length
-    : state.activeWalletIds.filter(id => state.walletClients.has(id)).length;
+    : state.evmActiveWalletIds.filter(id => activeEvm().walletClients.has(id)).length;
   if (walletCount === 0) { if (div && isPriceRequestCurrent(requestId)) div.style.display = 'none'; return; }
   const amountPerWallet = normalizeAmount((amount / walletCount).toString(), getTradeDecimals());
 
@@ -114,7 +117,7 @@ async function _updatePriceImpl(requestId) {
   const ns = nativeSymbol();
 
   try {
-    if (!sol && state.tokenInfo.address && state.publicClient) {
+    if (!sol && state.tokenInfo.address && activeEvm().publicClient) {
       await _updateRouterPrice(div, amountPerWallet, walletCount, slip, requestId);
       return;
     }
@@ -147,15 +150,16 @@ async function _updatePriceImpl(requestId) {
 }
 
 async function _updateRouterPrice(div, amountPerWallet, walletCount, slip, requestId) {
+  const evm = activeEvm();
   const token = state.tokenInfo.address;
   const dec = state.tokenInfo.decimals;
-  const qAddr = state.quoteToken.address;
-  const qDec = state.quoteToken.decimals;
+  const qAddr = evm.quoteToken.address;
+  const qDec = evm.quoteToken.decimals;
   const qs = quoteSymbol();
   try {
     if (state.tradeMode === 'buy') {
       const funds = parseUnits(amountPerWallet, qDec);
-      const est = await withTimeout(state.publicClient.readContract({
+      const est = await withTimeout(evm.publicClient.readContract({
         address: FREEDOM_ROUTER, abi: ROUTER_ABI, functionName: 'quote', args: [qAddr, funds, token]
       }), 10000);
       if (!isPriceRequestCurrent(requestId)) return;
@@ -169,7 +173,7 @@ async function _updateRouterPrice(div, amountPerWallet, walletCount, slip, reque
       const sellDec = isFourInt ? 18 : qDec;
       const sellQs = isFourInt ? 'BNB' : qs;
       const amt = parseUnits(amountPerWallet, dec);
-      const est = await withTimeout(state.publicClient.readContract({
+      const est = await withTimeout(evm.publicClient.readContract({
         address: FREEDOM_ROUTER, abi: ROUTER_ABI, functionName: 'quote', args: [token, amt, sellQ]
       }), 10000);
       if (!isPriceRequestCurrent(requestId)) return;
@@ -206,10 +210,11 @@ export function setMax() {
   if (!amountEl) return;
   if (state.tradeMode === 'buy') {
     const sol = isSol();
-    const activeIds = sol ? state.solActiveWalletIds : state.activeWalletIds;
+    const evm = sol ? null : activeEvm();
+    const activeIds = sol ? state.solActiveWalletIds : state.evmActiveWalletIds;
     const useQuoteBal = !sol && !_isNativeQuote();
-    const balMap = sol ? state.solWalletBalances : (useQuoteBal ? state.quoteBalances : state.walletBalances);
-    const dec = sol ? 9 : state.quoteToken.decimals;
+    const balMap = sol ? state.solWalletBalances : (useQuoteBal ? evm.quoteBalances : evm.walletBalances);
+    const dec = sol ? 9 : evm.quoteToken.decimals;
     const reserveStr = sol ? '0.01' : (_isNativeQuote() ? '0.005' : '0');
     let minBal = null;
     for (const id of activeIds) { const bal = balMap.get(id); if (bal !== undefined && (minBal === null || bal < minBal)) minBal = bal; }
@@ -229,7 +234,7 @@ export function setPercentAmount(pct) {
     updatePrice();
     return;
   }
-  const activeIds = isSol() ? state.solActiveWalletIds : state.activeWalletIds;
+  const activeIds = isSol() ? state.solActiveWalletIds : state.evmActiveWalletIds;
   let minBal = null;
   for (const id of activeIds) { const bal = state.tokenBalances.get(id); if (bal !== undefined && (minBal === null || bal < minBal)) minBal = bal; }
   const sellDec = getTradeAmountDecimals(state.currentChain, 'sell', state.tokenInfo.decimals);
@@ -240,10 +245,11 @@ export function setPercentAmount(pct) {
 
 export function renderAllQuickButtons() {
   const sol = isSol();
-  const quickBuy = ((sol ? state.config.solCustomQuickBuy : state.config.customQuickBuy) || (sol ? '0.1,0.25,0.5,1,2' : '0.01,0.05,0.1,0.5,1')).split(',').map(s => s.trim()).filter(Boolean);
-  const slipVals = ((sol ? state.config.solCustomSlipValues : state.config.customSlipValues) || '5,10,15,25,49').split(',').map(s => s.trim()).filter(Boolean);
-  const fastBuyAmts = ((sol ? state.config.solCustomBuyAmounts : state.config.customBuyAmounts) || (sol ? '0.1,0.25,0.5,1' : '0.01,0.05,0.1,0.5')).split(',').map(s => s.trim()).filter(Boolean);
-  const fastSellPcts = ((sol ? state.config.solCustomSellPcts : state.config.customSellPcts) || '25,50,75,100').split(',').map(s => s.trim()).filter(Boolean);
+  const config = activeConfig();
+  const quickBuy = ((sol ? config.solCustomQuickBuy : config.customQuickBuy) || (sol ? '0.1,0.25,0.5,1,2' : '0.01,0.05,0.1,0.5,1')).split(',').map(s => s.trim()).filter(Boolean);
+  const slipVals = ((sol ? config.solCustomSlipValues : config.customSlipValues) || '5,10,15,25,49').split(',').map(s => s.trim()).filter(Boolean);
+  const fastBuyAmts = ((sol ? config.solCustomBuyAmounts : config.customBuyAmounts) || (sol ? '0.1,0.25,0.5,1' : '0.01,0.05,0.1,0.5')).split(',').map(s => s.trim()).filter(Boolean);
+  const fastSellPcts = ((sol ? config.solCustomSellPcts : config.customSellPcts) || '25,50,75,100').split(',').map(s => s.trim()).filter(Boolean);
 
   const buyQuickRow = $('buyQuickRow');
   if (buyQuickRow) {
@@ -281,13 +287,14 @@ export function toggleQuickEdit(show) {
   panel.style.display = show ? 'block' : 'none';
   if (show) {
     const sol = isSol();
+    const config = activeConfig();
     const defaults = sol
       ? { qb: '0.1, 0.25, 0.5, 1, 2', ba: '0.1, 0.25, 0.5, 1' }
       : { qb: '0.01, 0.05, 0.1, 0.5, 1', ba: '0.01, 0.05, 0.1, 0.5' };
-    $('customQuickBuy').value = (sol ? state.config.solCustomQuickBuy : state.config.customQuickBuy) || defaults.qb;
-    $('customSlipValues').value = (sol ? state.config.solCustomSlipValues : state.config.customSlipValues) || '5, 10, 15, 25, 49';
-    $('customBuyAmounts').value = (sol ? state.config.solCustomBuyAmounts : state.config.customBuyAmounts) || defaults.ba;
-    $('customSellPcts').value = (sol ? state.config.solCustomSellPcts : state.config.customSellPcts) || '25, 50, 75, 100';
+    $('customQuickBuy').value = (sol ? config.solCustomQuickBuy : config.customQuickBuy) || defaults.qb;
+    $('customSlipValues').value = (sol ? config.solCustomSlipValues : config.customSlipValues) || '5, 10, 15, 25, 49';
+    $('customBuyAmounts').value = (sol ? config.solCustomBuyAmounts : config.customBuyAmounts) || defaults.ba;
+    $('customSellPcts').value = (sol ? config.solCustomSellPcts : config.customSellPcts) || '25, 50, 75, 100';
   }
 }
 
@@ -297,17 +304,18 @@ export function saveQuickConfig() {
   const fastBuyVal = $('customBuyAmounts').value.trim();
   const fastSellVal = $('customSellPcts').value.trim();
   const sol = isSol();
+  const config = activeConfig();
   if (sol) {
-    if (quickBuy) state.config.solCustomQuickBuy = quickBuy;
-    if (slipVals) state.config.solCustomSlipValues = slipVals;
-    if (fastBuyVal) state.config.solCustomBuyAmounts = fastBuyVal;
-    if (fastSellVal) state.config.solCustomSellPcts = fastSellVal;
+    if (quickBuy) config.solCustomQuickBuy = quickBuy;
+    if (slipVals) config.solCustomSlipValues = slipVals;
+    if (fastBuyVal) config.solCustomBuyAmounts = fastBuyVal;
+    if (fastSellVal) config.solCustomSellPcts = fastSellVal;
     chrome.storage.local.set({ solCustomQuickBuy: quickBuy, solCustomSlipValues: slipVals, solCustomBuyAmounts: fastBuyVal, solCustomSellPcts: fastSellVal });
   } else {
-    if (quickBuy) state.config.customQuickBuy = quickBuy;
-    if (slipVals) state.config.customSlipValues = slipVals;
-    if (fastBuyVal) state.config.customBuyAmounts = fastBuyVal;
-    if (fastSellVal) state.config.customSellPcts = fastSellVal;
+    if (quickBuy) config.customQuickBuy = quickBuy;
+    if (slipVals) config.customSlipValues = slipVals;
+    if (fastBuyVal) config.customBuyAmounts = fastBuyVal;
+    if (fastSellVal) config.customSellPcts = fastSellVal;
     chrome.storage.local.set({ customQuickBuy: quickBuy, customSlipValues: slipVals, customBuyAmounts: fastBuyVal, customSellPcts: fastSellVal });
   }
   renderAllQuickButtons();
@@ -368,7 +376,9 @@ export function applyChainUI() {
 export function switchQuoteToken(symbol) {
   const qt = QUOTE_TOKENS.find(t => t.symbol === symbol);
   if (!qt) return;
-  state.quoteToken = { ...qt };
+  const evm = activeEvm();
+  if (!evm) return;
+  evm.quoteToken = { ...qt };
   chrome.storage.local.set({ quoteToken: symbol });
   switchMode(state.tradeMode);
   import('./wallet.js').then(m => m.loadBalances());

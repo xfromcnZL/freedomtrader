@@ -42,19 +42,27 @@ function parseDomainRules(raw) {
     .filter(Boolean);
 }
 
+function evmWalletStoragePayload() {
+  return { wallets, evmWallets: wallets };
+}
+
+function evmActiveWalletStoragePayload(activeIds) {
+  return { activeWalletIds: activeIds, evmActiveWalletIds: activeIds };
+}
+
 // 加载配置
 async function loadConfig() {
   await initPasswordUI();
 
   const config = await chrome.storage.local.get([
-    'wallets', 'rpcUrl', 'activeWalletIds', 'tipRate',
+    'evmWallets', 'wallets', 'rpcUrl', 'evmActiveWalletIds', 'activeWalletIds', 'tipRate',
     'solWallets', 'solRpcUrl', 'solWssUrl', 'solActiveWalletIds',
     'overlayEnabled', 'overlayDomains', 'overlaySize',
   ]);
 
-  wallets = config.wallets || [];
+  wallets = config.evmWallets || config.wallets || [];
   solWallets = config.solWallets || [];
-  const activeIds = config.activeWalletIds || [];
+  const activeIds = config.evmActiveWalletIds || config.activeWalletIds || [];
   const solActiveIds = config.solActiveWalletIds || [];
 
   $('rpcUrl').value = config.rpcUrl ?? '';
@@ -223,7 +231,7 @@ async function addWallet() {
     };
 
     wallets.push(wallet);
-    await chrome.storage.local.set({ wallets });
+    await chrome.storage.local.set(evmWalletStoragePayload());
 
     $('privateKey').value = '';
     $('walletName').value = '';
@@ -298,7 +306,7 @@ async function batchAddWallets() {
     }
   }
 
-  await chrome.storage.local.set({ wallets });
+  await chrome.storage.local.set(evmWalletStoragePayload());
   $('batchKeys').value = '';
   toggleBatchAdd(false);
   renderWalletList();
@@ -314,7 +322,7 @@ async function editWallet(id) {
   if (newName === null) return;
 
   wallet.name = newName.trim() || wallet.name;
-  await chrome.storage.local.set({ wallets });
+  await chrome.storage.local.set(evmWalletStoragePayload());
   renderWalletList();
   showToast('已更新', 'success');
 }
@@ -324,7 +332,7 @@ async function deleteWallet(id) {
   if (!confirm('确定删除该钱包？')) return;
 
   wallets = wallets.filter(w => w.id !== id);
-  await chrome.storage.local.set({ wallets });
+  await chrome.storage.local.set(evmWalletStoragePayload());
   renderWalletList();
   showToast('已删除', 'success');
 }
@@ -334,7 +342,10 @@ async function clearAllWallets() {
   if (!confirm('确定删除所有钱包？此操作不可恢复！')) return;
 
   wallets = [];
-  await chrome.storage.local.set({ wallets, activeWalletIds: [] });
+  await chrome.storage.local.set({
+    ...evmWalletStoragePayload(),
+    ...evmActiveWalletStoragePayload([]),
+  });
   renderWalletList();
   showToast('已清空', 'success');
 }
@@ -352,7 +363,7 @@ function toggleSelectAll() {
 async function saveActiveWallets() {
   const activeIds = Array.from(document.querySelectorAll('.wallet-checkbox:checked'))
     .map(cb => cb.dataset.id);
-  await chrome.storage.local.set({ activeWalletIds: activeIds });
+  await chrome.storage.local.set(evmActiveWalletStoragePayload(activeIds));
 }
 
 // 切换批量添加面板

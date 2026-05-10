@@ -1,5 +1,17 @@
+function makeEvmSlice() {
+  return {
+    config: {},
+    publicClient: null,
+    v4PublicClient: null,
+    walletClients: new Map(),
+    walletBalances: new Map(),
+    approvedTokens: new Set(),
+    quoteToken: { symbol: 'BNB', address: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE', decimals: 18 },
+    quoteBalances: new Map(),
+  };
+}
+
 export const state = {
-  config: {},
   tradeMode: 'buy',
   currentChain: 'bsc',
   embeddedMode: false,
@@ -14,16 +26,10 @@ export const state = {
   lpInfo: { hasLP: false, isInternal: false, routeSource: 0 },
   tokenBalances: new Map(),
 
-  // BSC
-  publicClient: null,
-  v4PublicClient: null,
-  wallets: [],
-  activeWalletIds: [],
-  walletClients: new Map(),
-  walletBalances: new Map(),
-  approvedTokens: new Set(),
-  quoteToken: { symbol: 'BNB', address: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE', decimals: 18 },
-  quoteBalances: new Map(),
+  // EVM multi-chain state. This batch registers BSC only.
+  evm: { bsc: makeEvmSlice() },
+  evmWallets: [],
+  evmActiveWalletIds: [],
 
   // SOL
   solConfig: { slippage: 25, buyAmount: 0.1, priorityFee: 100000, jitoTip: 100000, rpcUrl: '' },
@@ -32,3 +38,15 @@ export const state = {
   solAddresses: new Map(),
   solWalletBalances: new Map(),
 };
+
+export function activeEvm() {
+  const slice = state.evm[state.currentChain];
+  if (!slice) {
+    return null;
+  }
+  return slice;
+}
+
+export function isEvmChain() {
+  return state.currentChain in state.evm;
+}

@@ -9,7 +9,7 @@ function ensureConnection() {
 }
 
 function getSolTipBps() {
-  const rate = state.config.tipRate;
+  const rate = state.evm.bsc?.config?.tipRate;
   if (rate == null || rate === '' || rate === 0) return 0;
   const pct = Math.max(0, Math.min(5, Number(rate)));
   return Math.floor(pct * 100);
